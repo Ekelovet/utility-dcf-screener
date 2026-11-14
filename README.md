@@ -138,6 +138,50 @@ Run all commands from the root of your repository (or from inside `final-project
 
 **Note on negative intrinsic prices:** if a scenario's DCF Enterprise Value does not cover Total Debt (common when current-year CapEx exceeds Operating Cash Flow), the script no longer substitutes an ad-hoc figure. It reports the non-positive intrinsic value and adds an explicit **Negative Equity Warning** in the report's Limitations section, directing you to `--normalize-window 3` or to review growth / cost-of-debt assumptions.
 
+7. **General Run Prompt (six-part user-manual template — use for every new run):** Copy the template below into a fresh WorkSwarm conversation before each run. Fill the bracketed placeholders; the agent should reply with a short plan first and wait for your approval before executing (the course's six-part prompt: GOAL / INPUTS / METHOD / OUTPUT / BOUNDARIES / CHECKS).
+
+   ```text
+   GOAL (user & task): I am a [role, e.g., equity analyst] screening [TICKER, e.g., DUK]
+   for [decision, e.g., whether the stock is undervalued vs. its unlevered DCF and Wall
+   Street bank targets]. Produce a [output, e.g., valuation note] I can act on.
+
+   INPUTS (paths/sources): Pull live data via `scripts/yf_fetch.py [TICKER] [--years N]`
+   (or replay an offline snapshot: `--offline-snapshot data/[TICKER]_snapshot.json`).
+   Record source (Yahoo Finance via yfinance), retrieval time, period, units (USD
+   millions), and any transformations (e.g., `--normalize-window 3`). Use only data you
+   actually retrieved; do not invent or silently drop values.
+
+   METHOD (financial rules/tools): Follow the `utility-dcf-screener` rules exactly:
+   UFCF_0 = OCF - |CapEx| + Interest x (1 - tau); bottom-up WACC from ^TNX
+   (Bear=52W high / Base=current / Bull=52W low), 5-yr monthly beta, Damodaran ERP
+   4.50%, statement cost of debt; growth from trailing percentiles (Path A
+   Bear/Base/Bull = P25/P50/P75, raw) or raw base +/- spread (Path B; spread chain =
+   explicit --growth-spread -> revenue-growth sigma -> US EIA AEO band half-width
+   0.35pp default). No clamps: report advisory flags, never rewrite assumptions.
+
+   OUTPUT (actual files): Save snapshot to `data/[TICKER]_snapshot.json` and report to
+   `outputs/[run_name]/[TICKER]_dcf_report.md`; then run
+   `dcf_verification_script.py --snapshot <snapshot-path>` and keep its output. Report
+   the saved file paths, not just a "done" message.
+
+   BOUNDARIES (permitted changes/approvals): Do not modify `scripts/` or constants.
+   Use only documented CLI flags (--market-growth-base, --growth-spread,
+   --normalize-window, --offline-snapshot). Ask before any other change. No live
+   trading, no publishing, no credentials, no history rewrite.
+
+   CHECKS (evidence for success): Report the verification result
+   ([PASS] 0.00% discrepancy across UFCF_0 / WACC / EV / price), the Growth
+   Provenance Check result, any data-quality/advisory flags, and how the output
+   compares with the README reference tables. State the known limitation: the
+   verifier checks calculation against the stored snapshot inputs; raw-input fidelity
+   is trusted, not independently re-derived from live sources.
+   ```
+
+   One small filled example (DUK, fresh live run): replace `[TICKER]` with `DUK`,
+   `[run_name]` with `duk_round2`, set INPUTS to `scripts/yf_fetch.py DUK --years 3`
+   with `--normalize-window 3`, and CHECKS should reference the README Case 1 table
+   (`UFCF_0 $1,768.22M`, Base WACC 5.12%, Base price -$3.53) as the expected reference.
+
 ---
 
 ## 5. Worked Examples & Expected Reference Outputs
