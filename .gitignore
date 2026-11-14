@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# macOS
+.DS_Store
+
+# Accidental R history in outputs
+.Rhistory
+
+# Large generated raw caches (reproducible from live fetch; keep snapshots & reports)
+outputs/*/nee_raw_fetch_*.json
+data/nee_raw_fetch_*.json

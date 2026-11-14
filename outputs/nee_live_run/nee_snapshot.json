@@ -1,0 +1,169 @@
+{
+  "ticker": "NEE",
+  "company_name": "NextEra Energy, Inc.",
+  "source_mode": "live_yfinance_statements_and_TNX",
+  "retrieval_timestamp": "2026-11-10 14:18:00 UTC",
+  "fiscal_period": "2025-12-31",
+  "currency": "USD (in millions, except per-share data)",
+  "normalization_years": 3,
+  "statement_basis": "3/3 years averaged",
+  "growth_source": "analyst_consensus_yfinance",
+  "spread_source": "historical_revenue_growth_sigma",
+  "historical_growth_sigma": 0.1964,
+  "operating_cash_flow": 12348.666666666666,
+  "capex": 9112.0,
+  "levered_fcf_0": 3236.666666666666,
+  "interest_expense": 4572.0,
+  "effective_tax_rate": 0.1,
+  "after_tax_interest_addback": 4114.8,
+  "ufcf_0": 7351.466666666666,
+  "cash": 2812.0,
+  "total_debt": 95619.0,
+  "market_cap": 182172.01,
+  "shares_outstanding": 2097.31,
+  "beta": 0.6,
+  "current_price": 86.86,
+  "bank_target_low": 56.0,
+  "bank_target_mean": 94.0,
+  "bank_target_high": 110.0,
+  "tnx_current": 0.0495,
+  "tnx_52w_high": 0.0536,
+  "tnx_52w_low": 0.0396,
+  "erp_damodaran": 0.045,
+  "growth_5yr_bear": 0.01,
+  "growth_5yr_base": 0.025,
+  "growth_5yr_bull": 0.045,
+  "calculated_outputs": {
+    "weights": {
+      "w_e": 0.6557879968829805,
+      "w_d": 0.3442120031170195,
+      "kd_pretax": 0.047814764847990465
+    },
+    "scenarios": {
+      "Bear": {
+        "rf": 0.0536,
+        "ke": 0.0806,
+        "kd_after_tax": 0.048033288363191415,
+        "wacc": 0.06939014695255977,
+        "g_5yr": 0.01,
+        "g_term": 0.015,
+        "ufcf_year1": 7424.981333333333,
+        "ufcf_year5": 7726.465349641814,
+        "pv_ufcf_sum": 31068.22592790006,
+        "tv_5": 144187.18774057945,
+        "pv_tv": 103096.94106018025,
+        "enterprise_value": 134165.1669880803,
+        "equity_value": 41358.16698808031,
+        "equity_negative": false,
+        "intrinsic_price": 19.719625133185037,
+        "bank_target": 56.0,
+        "bank_label": "Bank Low",
+        "upside_vs_market_pct": -77.29723102327304,
+        "gap_vs_bank_pct": -64.78638369074102,
+        "verdict": "Overvalued"
+      },
+      "Base": {
+        "rf": 0.0495,
+        "ke": 0.0765,
+        "kd_after_tax": 0.04303328836319142,
+        "wacc": 0.06498035614975445,
+        "g_5yr": 0.025,
+        "g_term": 0.02,
+        "ufcf_year1": 7535.253333333332,
+        "ufcf_year5": 8317.509763458329,
+        "pv_ufcf_sum": 32819.084068626806,
+        "tv_5": 188612.55634530607,
+        "pv_tv": 137677.38718399045,
+        "enterprise_value": 170496.47125261725,
+        "equity_value": 77689.47125261725,
+        "equity_negative": false,
+        "intrinsic_price": 37.04243590724178,
+        "bank_target": 94.0,
+        "bank_label": "Bank Mean",
+        "upside_vs_market_pct": -57.353861492929106,
+        "gap_vs_bank_pct": -60.593153290168324,
+        "verdict": "Overvalued"
+      },
+      "Bull": {
+        "rf": 0.0396,
+        "ke": 0.0666,
+        "kd_after_tax": 0.040533288363191415,
+        "wacc": 0.0576275249728204,
+        "g_5yr": 0.045,
+        "g_term": 0.025,
+        "ufcf_year1": 7682.282666666666,
+        "ufcf_year5": 9161.264975259024,
+        "pv_ufcf_sum": 35461.51518180179,
+        "tv_5": 287802.9089691255,
+        "pv_tv": 217486.07461390912,
+        "enterprise_value": 252947.58979571093,
+        "equity_value": 160140.58979571093,
+        "equity_negative": false,
+        "intrinsic_price": 76.35523112735406,
+        "bank_target": 110.0,
+        "bank_label": "Bank High",
+        "upside_vs_market_pct": -12.09390844191336,
+        "gap_vs_bank_pct": -30.586153520587224,
+        "verdict": "Overvalued"
+      }
+    },
+    "sensitivity_table": {
+      "wacc_labels_pp": [
+        -1.0,
+        -0.5,
+        0.0,
+        0.5,
+        1.0
+      ],
+      "g_term_labels": [
+        0.01,
+        0.015,
+        0.02,
+        0.025,
+        0.03
+      ],
+      "base_wacc": 0.065,
+      "base_g_5yr": 0.025,
+      "base_wacc_idx": 2,
+      "base_g_term_idx": 2,
+      "current_price": 86.86,
+      "matrix": [
+        [
+          39.98,
+          48.88,
+          60.32,
+          75.59,
+          96.96
+        ],
+        [
+          31.51,
+          38.49,
+          47.23,
+          58.46,
+          73.44
+        ],
+        [
+          24.58,
+          30.19,
+          37.04,
+          45.61,
+          56.64
+        ],
+        [
+          18.8,
+          23.39,
+          28.9,
+          35.62,
+          44.04
+        ],
+        [
+          13.92,
+          17.73,
+          22.23,
+          27.63,
+          34.24
+        ]
+      ]
+    }
+  }
+}

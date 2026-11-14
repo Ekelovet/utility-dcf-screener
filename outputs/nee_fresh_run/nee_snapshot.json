@@ -1,0 +1,169 @@
+{
+  "ticker": "NEE",
+  "company_name": "NextEra Energy, Inc.",
+  "source_mode": "live_yfinance_statements_and_TNX",
+  "retrieval_timestamp": "2026-11-11 02:40:12 UTC",
+  "fiscal_period": "2025-12-31",
+  "currency": "USD (in millions, except per-share data)",
+  "normalization_years": 1,
+  "statement_basis": "latest fiscal year",
+  "growth_source": "analyst_consensus_yfinance",
+  "spread_source": "historical_revenue_growth_sigma",
+  "historical_growth_sigma": 0.1964,
+  "operating_cash_flow": 12485.0,
+  "capex": 9274.0,
+  "levered_fcf_0": 3211.0,
+  "interest_expense": 4572.0,
+  "effective_tax_rate": 0.1,
+  "after_tax_interest_addback": 4114.8,
+  "ufcf_0": 7325.8,
+  "cash": 2812.0,
+  "total_debt": 95619.0,
+  "market_cap": 180934.59,
+  "shares_outstanding": 2097.31,
+  "beta": 0.6,
+  "current_price": 86.27,
+  "bank_target_low": 56.0,
+  "bank_target_mean": 94.0,
+  "bank_target_high": 110.0,
+  "tnx_current": 0.0498,
+  "tnx_52w_high": 0.0536,
+  "tnx_52w_low": 0.0396,
+  "erp_damodaran": 0.045,
+  "growth_5yr_bear": 0.01,
+  "growth_5yr_base": 0.025,
+  "growth_5yr_bull": 0.045,
+  "calculated_outputs": {
+    "weights": {
+      "w_e": 0.6542478439712174,
+      "w_d": 0.34575215602878273,
+      "kd_pretax": 0.047814764847990465
+    },
+    "scenarios": {
+      "Bear": {
+        "rf": 0.0536,
+        "ke": 0.0806,
+        "kd_after_tax": 0.048033288363191415,
+        "wacc": 0.0693399892368058,
+        "g_5yr": 0.01,
+        "g_term": 0.015,
+        "ufcf_year1": 7399.058,
+        "ufcf_year5": 7699.489425022582,
+        "pv_ufcf_sum": 30963.946423361427,
+        "tv_5": 143816.40254548745,
+        "pv_tv": 102855.94072024291,
+        "enterprise_value": 133819.88714360434,
+        "equity_value": 41012.88714360434,
+        "equity_negative": false,
+        "intrinsic_price": 19.554995276618307,
+        "bank_target": 56.0,
+        "bank_label": "Bank Low",
+        "upside_vs_market_pct": -77.33279787108114,
+        "gap_vs_bank_pct": -65.0803655774673,
+        "verdict": "Overvalued"
+      },
+      "Base": {
+        "rf": 0.0498,
+        "ke": 0.0768,
+        "kd_after_tax": 0.04303328836319142,
+        "wacc": 0.06512508664957126,
+        "g_5yr": 0.025,
+        "g_term": 0.02,
+        "ufcf_year1": 7508.945,
+        "ufcf_year5": 8288.470285994137,
+        "pv_ufcf_sum": 32691.51099270895,
+        "tv_5": 187351.21236148023,
+        "pv_tv": 136663.7834001852,
+        "enterprise_value": 169355.29439289414,
+        "equity_value": 76548.29439289414,
+        "equity_negative": false,
+        "intrinsic_price": 36.49832137018092,
+        "bank_target": 94.0,
+        "bank_label": "Bank Mean",
+        "upside_vs_market_pct": -57.692915996081,
+        "gap_vs_bank_pct": -61.171998542360726,
+        "verdict": "Overvalued"
+      },
+      "Bull": {
+        "rf": 0.0396,
+        "ke": 0.0666,
+        "kd_after_tax": 0.040533288363191415,
+        "wacc": 0.05758737825099289,
+        "g_5yr": 0.045,
+        "g_term": 0.025,
+        "ufcf_year1": 7655.460999999999,
+        "ufcf_year5": 9129.279638859261,
+        "pv_ufcf_sum": 35341.69833119965,
+        "tv_5": 287151.4105172187,
+        "pv_tv": 217034.94140167013,
+        "enterprise_value": 252376.63973286978,
+        "equity_value": 159569.63973286978,
+        "equity_negative": false,
+        "intrinsic_price": 76.08300143177202,
+        "bank_target": 110.0,
+        "bank_label": "Bank High",
+        "upside_vs_market_pct": -11.808274682077169,
+        "gap_vs_bank_pct": -30.833635062025433,
+        "verdict": "Overvalued"
+      }
+    },
+    "sensitivity_table": {
+      "wacc_labels_pp": [
+        -1.0,
+        -0.5,
+        0.0,
+        0.5,
+        1.0
+      ],
+      "g_term_labels": [
+        0.01,
+        0.015,
+        0.02,
+        0.025,
+        0.03
+      ],
+      "base_wacc": 0.0651,
+      "base_g_5yr": 0.025,
+      "base_wacc_idx": 2,
+      "base_g_term_idx": 2,
+      "current_price": 86.27,
+      "matrix": [
+        [
+          39.41,
+          48.22,
+          59.53,
+          74.6,
+          95.66
+        ],
+        [
+          31.02,
+          37.94,
+          46.58,
+          57.68,
+          72.46
+        ],
+        [
+          24.15,
+          29.71,
+          36.5,
+          44.98,
+          55.87
+        ],
+        [
+          18.43,
+          22.98,
+          28.43,
+          35.09,
+          43.41
+        ],
+        [
+          13.58,
+          17.36,
+          21.82,
+          27.18,
+          33.71
+        ]
+      ]
+    }
+  }
+}

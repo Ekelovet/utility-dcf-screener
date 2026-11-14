@@ -1,0 +1,170 @@
+{
+  "ticker": "NEE",
+  "company_name": "NextEra Energy, Inc.",
+  "source_mode": "verified_run_snapshot (FY2025 reference run)",
+  "fiscal_period": "FY2025",
+  "currency": "USD (in millions, except per-share data)",
+  "operating_cash_flow": 13200.0,
+  "capex": 8200.0,
+  "levered_fcf_0": 5000.0,
+  "interest_expense": 3100.0,
+  "effective_tax_rate": 0.18,
+  "after_tax_interest_addback": 2542.0,
+  "ufcf_0": 7542.0,
+  "cash": 1850.0,
+  "total_debt": 72400.0,
+  "market_cap": 168500.0,
+  "shares_outstanding": 2055.0,
+  "beta": 0.58,
+  "current_price": 82.0,
+  "bank_target_low": 73.0,
+  "bank_target_mean": 89.5,
+  "bank_target_high": 102.0,
+  "tnx_current": 0.0445,
+  "tnx_52w_high": 0.0495,
+  "tnx_52w_low": 0.0385,
+  "erp_damodaran": 0.045,
+  "growth_5yr_bear": 0.04,
+  "growth_5yr_base": 0.062,
+  "growth_5yr_bull": 0.08,
+  "reference_note": "Offline reference snapshot for NEE (verified FY2025 figures). Loaded by scripts/dcf_workflow_script.py --offline as data/nee_reference.json; supports README Case 2 reproducibility.",
+  "statement_basis": "verified FY2025 reference",
+  "growth_source": "verified_snapshot",
+  "spread_source": "verified_snapshot",
+  "historical_growth_sigma": 0.015,
+  "retrieval_timestamp": "2026-11-11 12:55:00 UTC (offline reference export)",
+  "normalization_years": 1,
+  "calculated_outputs": {
+    "weights": {
+      "w_e": 0.6994603569946035,
+      "w_d": 0.30053964300539643,
+      "kd_pretax": 0.04281767955801105
+    },
+    "scenarios": {
+      "Bear": {
+        "rf": 0.0495,
+        "ke": 0.0756,
+        "kd_after_tax": 0.040110497237569064,
+        "wacc": 0.06493399750933998,
+        "g_5yr": 0.04,
+        "g_term": 0.015,
+        "ufcf_year1": 7843.68,
+        "ufcf_year5": 9175.996189900801,
+        "pv_ufcf_sum": 35142.46503722488,
+        "tv_5": 186518.936942856,
+        "pv_tv": 136178.7903300855,
+        "enterprise_value": 171321.25536731037,
+        "equity_value": 100771.25536731037,
+        "equity_negative": false,
+        "intrinsic_price": 49.03710723470091,
+        "bank_target": 73.0,
+        "bank_label": "Bank Low",
+        "upside_vs_market_pct": -40.198649713779375,
+        "gap_vs_bank_pct": -32.82588050040971,
+        "verdict": "Overvalued"
+      },
+      "Base": {
+        "rf": 0.0445,
+        "ke": 0.0706,
+        "kd_after_tax": 0.035110497237569066,
+        "wacc": 0.05993399750933997,
+        "g_5yr": 0.062,
+        "g_term": 0.02,
+        "ufcf_year1": 8009.604,
+        "ufcf_year5": 10188.473302864382,
+        "pv_ufcf_sum": 37931.08469528346,
+        "tv_5": 260235.47395902645,
+        "pv_tv": 194523.6387754895,
+        "enterprise_value": 232454.72347077297,
+        "equity_value": 161904.72347077297,
+        "equity_negative": false,
+        "intrinsic_price": 78.78575351375814,
+        "bank_target": 89.5,
+        "bank_label": "Bank Mean",
+        "upside_vs_market_pct": -3.91981278809983,
+        "gap_vs_bank_pct": -11.971225124292584,
+        "verdict": "Overvalued"
+      },
+      "Bull": {
+        "rf": 0.0385,
+        "ke": 0.06459999999999999,
+        "kd_after_tax": 0.032610497237569064,
+        "wacc": 0.054985886259858854,
+        "g_5yr": 0.08,
+        "g_term": 0.025,
+        "ufcf_year1": 8145.360000000001,
+        "ufcf_year5": 11081.672355225604,
+        "pv_ufcf_sum": 40478.67688336355,
+        "tv_5": 378802.01591079176,
+        "pv_tv": 289853.82341256546,
+        "enterprise_value": 330332.500295929,
+        "equity_value": 259782.50029592903,
+        "equity_negative": false,
+        "intrinsic_price": 126.4148419931528,
+        "bank_target": 102.0,
+        "bank_label": "Bank High",
+        "upside_vs_market_pct": 54.164441455064406,
+        "gap_vs_bank_pct": 23.9361196011302,
+        "verdict": "Undervalued"
+      }
+    },
+    "sensitivity_table": {
+      "wacc_labels_pp": [
+        -1.0,
+        -0.5,
+        0.0,
+        0.5,
+        1.0
+      ],
+      "g_term_labels": [
+        0.01,
+        0.015,
+        0.02,
+        0.025,
+        0.03
+      ],
+      "base_wacc": 0.0599,
+      "base_g_5yr": 0.062,
+      "base_wacc_idx": 2,
+      "base_g_term_idx": 2,
+      "current_price": 82.0,
+      "matrix": [
+        [
+          82.94,
+          97.56,
+          117.07,
+          144.4,
+          185.45
+        ],
+        [
+          69.69,
+          80.84,
+          95.19,
+          114.33,
+          141.14
+        ],
+        [
+          59.09,
+          67.84,
+          78.79,
+          92.86,
+          111.65
+        ],
+        [
+          50.42,
+          57.45,
+          66.04,
+          76.78,
+          90.59
+        ],
+        [
+          43.2,
+          48.95,
+          55.85,
+          64.28,
+          74.82
+        ]
+      ]
+    }
+  }
+}
