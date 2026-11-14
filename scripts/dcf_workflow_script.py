@@ -387,7 +387,8 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
     # Values are used RAW with no enforced clamps; Bear/Bull = Base +/- spread with no
     # Bear floor / Bull cap. Spread chain mirrors the live path.
     if market_growth_base > 0 or growth_spread > 0:
-        base_g_override = market_growth_base
+        # Spread chain first (mirrors the live path): explicit --growth-spread
+        # -> saved revenue sigma (if real, not a legacy default) -> EIA AEO band.
         if growth_spread > 0:
             spread_override = growth_spread
             spread_src = "explicit_spread_override"
@@ -399,12 +400,22 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
             else:
                 spread_override = EIA_AEO_BAND_HALF_WIDTH
                 spread_src = "eia_aeo_band_default"
+
+        if market_growth_base > 0:
+            # Explicit Base override: used raw/unclamped and recorded for provenance.
+            base_g_override = market_growth_base
+            snap["growth_source"] = "explicit_market_growth_override"
+            snap["market_growth_base_raw"] = round(base_g_override, 4)
+        else:
+            # Spread-only override: keep the snapshot's recorded Base growth (raw,
+            # unclamped) and re-space Bear/Bull around it. Never zero the base.
+            base_g_override = float(snap.get("growth_5yr_base", 0.020))
+            snap.pop("market_growth_base_raw", None)
+
         snap["growth_5yr_base"] = round(base_g_override, 4)
         snap["growth_5yr_bear"] = round(base_g_override - spread_override, 4)
         snap["growth_5yr_bull"] = round(base_g_override + spread_override, 4)
-        snap["growth_source"] = "explicit_market_growth_override"
         snap["spread_source"] = spread_src
-        snap["market_growth_base_raw"] = round(base_g_override, 4)
         snap["growth_spread_applied"] = round(spread_override, 4)
         snap["eia_band_low"] = EIA_AEO_GROWTH_LOW
         snap["eia_band_high"] = EIA_AEO_GROWTH_HIGH

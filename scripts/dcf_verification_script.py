@@ -250,9 +250,21 @@ def check_growth_provenance(snap):
         return ok
 
     ok_all = True
+    ss = snap.get("spread_source", "")
+    override_spread_sources = ("explicit_spread_override",
+                               "historical_revenue_growth_sigma",
+                               "eia_aeo_band_default")
     if gs.startswith("trailing_") and pcts:
-        ok_all = cmp(f"Path A trailing {pcts.get('series', '?')} percentiles (raw P25/P50/P75)",
-                     pcts["p25"], pcts["p50"], pcts["p75"]) and ok_all
+        spread = _expected_spread(snap)
+        if ss in override_spread_sources and spread is not None:
+            # Offline spread-only override: the snapshot's Path A Base (P50) is
+            # preserved and Bear/Bull are re-spaced around it by the recorded
+            # spread chain; percentiles P25/P75 no longer apply.
+            ok_all = cmp(f"Path A base preserved + override spread ({ss})",
+                         pcts["p50"] - spread, pcts["p50"], pcts["p50"] + spread) and ok_all
+        else:
+            ok_all = cmp(f"Path A trailing {pcts.get('series', '?')} percentiles (raw P25/P50/P75)",
+                         pcts["p25"], pcts["p50"], pcts["p75"]) and ok_all
     elif gs == "analyst_earnings_growth_yfinance":
         raw = snap.get("earnings_g_raw")
         spread = _expected_spread(snap)
