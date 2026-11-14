@@ -30,6 +30,22 @@ SUGGESTED_GROWTH_BASE_MAX = 0.12   # above: aggressive trailing median
 SUGGESTED_GROWTH_BEAR_MIN = -0.02  # below: deep-decline tail scenario
 SUGGESTED_GROWTH_BULL_MAX = 0.12   # above: aggressive tail scenario
 
+# US EIA AEO (Annual Energy Outlook) electricity retail sales growth band — the documented
+# public scenario anchor used when company trailing percentiles are unavailable:
+#   Reference case ~1.3%/yr, Low case 0.9%, High case 1.6%.
+# The band half-width (0.35pp) is the default Bear/Bull spread when there is no
+# --growth-spread override and no usable historical revenue sigma. These are reference
+# figures, not clamps; the report labels their provenance whenever they are applied.
+EIA_AEO_GROWTH_LOW = 0.009
+EIA_AEO_GROWTH_REFERENCE = 0.013
+EIA_AEO_GROWTH_HIGH = 0.016
+EIA_AEO_BAND_HALF_WIDTH = (EIA_AEO_GROWTH_HIGH - EIA_AEO_GROWTH_LOW) / 2.0  # 0.0035
+
+# Suggested advisory ceiling for the Bear/Bull spread (decimal pp). A historical revenue
+# sigma above this is FLAGGED (not clamped) because utility revenue volatility is inflated
+# by weather/fuel pass-through noise (e.g., NEE ~20% from one spike year).
+SUGGESTED_SPREAD_MAX = 0.05
+
 
 def _avg_statement_line(frame, label: str, window: int) -> tuple:
     """Average a statement line over up to `window` fiscal years (skips NaN/missing).
@@ -64,7 +80,10 @@ def _historical_growth_sigma(inc, window: int = 5) -> float:
             revs.append(v)
     if len(revs) < 3:
         return 0.0
-    rates = [revs[i] / revs[i - 1] - 1.0 for i in range(1, len(revs)) if revs[i - 1] > 0]
+    # Columns are newest-first, so the forward YoY rate from year[i] (older) to year[i-1]
+    # (newer) is newer/older - 1. Reversing the ratio here would flip the sign of a
+    # steadily growing company's rates and corrupt the scenario growth distribution.
+    rates = [revs[i - 1] / revs[i] - 1.0 for i in range(1, len(revs)) if revs[i] > 0]
     if not rates:
         return 0.0
     if len(rates) < 2:
@@ -93,7 +112,10 @@ def _trailing_growth_percentiles(inc, window: int = 5):
                 vals.append(v)
         if len(vals) < 3:
             continue
-        rates = [vals[i] / vals[i - 1] - 1.0 for i in range(1, len(vals)) if vals[i - 1] > 0]
+        # Columns are newest-first; forward YoY from year[i] (older) to year[i-1]
+        # (newer) is newer/older - 1. The reversed ratio would flip the sign of a
+        # steadily growing company's rates and corrupt the scenario growth distribution.
+        rates = [vals[i - 1] / vals[i] - 1.0 for i in range(1, len(vals)) if vals[i] > 0]
         rates = [r for r in rates if r == r]
         if len(rates) < 2:
             continue
@@ -107,9 +129,10 @@ def _trailing_growth_percentiles(inc, window: int = 5):
 def _growth_advisory_flags(bear_g: float, base_g: float, bull_g: float) -> list:
     """Advisory flags (NOT clamps) for scenario growth outside loosened suggested bounds.
 
-    With the company-trailing percentile path the strict guardrails are removed and
-    raw P25/P50/P75 are used directly. These bounds only *flag* unusual rates in the
-    report so the analyst can review them; values are never rewritten.
+    Applies to BOTH growth paths: the company-trailing percentile path (raw P25/P50/P75)
+    and the Path B analyst/EIA/override path (raw values, Bear = Base - spread,
+    Bull = Base + spread). The bounds only *flag* unusual rates in the report so the
+    analyst can review them; values are never rewritten.
     """
     flags = []
     if base_g < SUGGESTED_GROWTH_BASE_MIN:
@@ -128,9 +151,9 @@ def _growth_label(source: str) -> str:
     if not source:
         return "Saved snapshot (source not recorded)"
     return {
-        "analyst_earnings_growth_yfinance": "Analyst estimated earnings growth (yfinance)",
-        "eia_aeo_market_growth_fallback": "US EIA market growth estimate (fallback, ~1.3%)",
-        "explicit_market_growth_override": "Explicit market-growth override (e.g., EIA AEO)",
+        "analyst_earnings_growth_yfinance": "Analyst estimated earnings growth (yfinance, raw/unclamped)",
+        "eia_aeo_market_growth_fallback": "US EIA AEO Reference-case electricity-demand anchor (~1.3%, unclamped)",
+        "explicit_market_growth_override": "Explicit market-growth override (raw, unclamped)",
         "trailing_earnings_growth_median": "Company trailing 5-yr earnings-growth median",
         "trailing_revenue_growth_median": "Company trailing 5-yr revenue-growth median (fallback)",
         "analyst_consensus_yfinance": "Analyst consensus growth (yfinance)",
@@ -143,11 +166,12 @@ def _spread_label(source: str) -> str:
     if not source:
         return "Saved snapshot (source not recorded)"
     return {
-        "historical_revenue_growth_sigma": "Historical revenue-growth volatility (5-yr)",
+        "historical_revenue_growth_sigma": "Historical revenue-growth volatility (5-yr, raw/unclamped)",
         "trailing_earnings_growth_percentiles": "Company trailing 5-yr earnings-growth percentiles (P25/P75)",
         "trailing_revenue_growth_percentiles": "Company trailing 5-yr revenue-growth percentiles (P25/P75, fallback)",
-        "explicit_spread_override": "Explicit spread override",
-        "fixed_default_150bp": "Fixed default 1.50pp",
+        "explicit_spread_override": "Explicit spread override (raw, unclamped)",
+        "eia_aeo_band_default": "US EIA AEO Low/Reference/High band (0.9%–1.6%; default half-width 0.35pp)",
+        "fixed_default_150bp": "Fixed default 1.50pp (legacy snapshot)",
         "verified_snapshot": "Verified saved snapshot",
     }.get(source, f"Saved/given source ({source})")
 
@@ -212,47 +236,68 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 tnx_low = float(tnx.get("fiftyTwoWeekLow") or 3.85) / 100.0
 
                 # 6. Extract Analyst Consensus Growth & Target Prices
-                #    Base growth = yfinance earnings growth (closest FCF-growth proxy), with the
-                #    US EIA AEO electricity-demand anchor (~1.3%) as fallback when unavailable,
-                #    or an explicit override (--market-growth-base). The report labels the source.
+                #    Base growth uses RAW values with NO enforced clamps:
+                #      1) explicit --market-growth-base override (used as given),
+                #      2) yfinance analyst estimated earnings growth (used as given),
+                #      3) US EIA AEO Reference-case electricity-demand anchor (1.3%) when
+                #         analyst growth is unavailable.
+                #    The chosen source and the raw input are stored in the snapshot
+                #    (earnings_g_raw / market_growth_base_raw / EIA band) so the verifier
+                #    can independently recompute the rule. Advisory flags fire in the
+                #    report when a rate leaves loosened suggested bounds; values are
+                #    never rewritten.
+                earnings_g_raw = None
+                market_growth_base_raw = None
                 if market_growth_base > 0:
-                    base_g = max(0.005, min(0.10, market_growth_base))
+                    base_g = market_growth_base
+                    market_growth_base_raw = market_growth_base
                     growth_source = "explicit_market_growth_override"
                 else:
                     earnings_g = info.get("earningsGrowth")
                     try:
-                        base_g = max(0.025, min(0.075, float(earnings_g)))
+                        base_g = float(earnings_g)
+                        earnings_g_raw = base_g
                         growth_source = "analyst_earnings_growth_yfinance"
                     except (TypeError, ValueError):
-                        # Fallback: US EIA AEO electricity-demand market growth (~1.3%)
-                        base_g = max(0.005, min(0.10, 0.013))
+                        # Fallback: US EIA AEO electricity-demand market growth (Reference ~1.3%)
+                        base_g = EIA_AEO_GROWTH_REFERENCE
                         growth_source = "eia_aeo_market_growth_fallback"
 
-                # 6b. Bear/Base/Bull growth from the company's own trailing 5-yr growth
-                #     distribution: Base = median, Bear = P25, Bull = P75 (raw values,
-                #     NO enforced clamps; P25 <= P50 <= P75 keeps scenario ordering).
-                #     Advisory flags (see _growth_advisory_flags) fire in the report
-                #     when a rate leaves the loosened suggested bounds, but values are
-                #     never rewritten. When percentiles are unavailable, size a +/-
-                #     spread around Base. Explicit overrides always win.
+                # 6b. Bear/Base/Bull growth: company trailing percentiles when available
+                #     (Base = median, Bear = P25, Bull = P75, raw/unclamped), otherwise a
+                #     +/- spread around Base. The spread chain is:
+                #       1) explicit --growth-spread override (used as given, no clamp),
+                #       2) historical revenue-growth sigma (raw, NOT capped),
+                #       3) US EIA AEO Low/Reference/High band default (0.9%-1.6% ->
+                #          half-width 0.35pp), replacing the old fixed 1.50pp default.
+                #     No Bear floor / Bull cap: bear = base - spread, bull = base + spread.
                 hist_sigma = _historical_growth_sigma(inc)
                 pcts = _trailing_growth_percentiles(inc)
                 growth_flags = []
+                spread = None
                 if market_growth_base > 0 or pcts is None:
                     if growth_spread > 0:
-                        spread = max(0.005, min(0.05, growth_spread))
+                        spread = growth_spread
                         spread_source = "explicit_spread_override"
                     elif hist_sigma > 0:
-                        # Utilities' revenue sigma is inflated by weather/fuel pass-through noise
-                        # (e.g., NEE ~20% from one spike year). Cap the Bear/Bull band at 2.0pp
-                        # so screening verdicts stay inside sector-realistic growth ranges.
-                        spread = max(0.010, min(0.020, hist_sigma))
+                        # Utilities' revenue sigma is inflated by weather/fuel pass-through
+                        # noise (e.g., NEE ~20% from one spike year); the value is used raw
+                        # but a SUGGESTED_SPREAD_MAX flag is raised instead of capping it.
+                        spread = hist_sigma
                         spread_source = "historical_revenue_growth_sigma"
+                        if spread > SUGGESTED_SPREAD_MAX:
+                            growth_flags.append(
+                                f"Bear/Bull spread {spread*100:.2f}pp exceeds suggested "
+                                f"{SUGGESTED_SPREAD_MAX*100:.0f}pp ceiling (historical revenue sigma "
+                                "inflated by weather/fuel pass-through noise) — value NOT clamped")
                     else:
-                        spread = 0.015
-                        spread_source = "fixed_default_150bp"
-                    bear_g = min(base_g, max(0.010, base_g - spread))
-                    bull_g = min(0.10, base_g + spread)
+                        # US EIA AEO electricity-demand band (0.9%-1.6%/yr) as the documented
+                        # public scenario anchor; default spread = band half-width (0.35pp).
+                        spread = EIA_AEO_BAND_HALF_WIDTH
+                        spread_source = "eia_aeo_band_default"
+                    bear_g = base_g - spread
+                    bull_g = base_g + spread
+                    growth_flags += _growth_advisory_flags(bear_g, base_g, bull_g)
                 else:
                     # Strict guardrails REMOVED: raw trailing percentiles as-is
                     # (Base = median, Bear = P25, Bull = P75). Advisory flags only.
@@ -281,6 +326,11 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                     "historical_growth_sigma": round(hist_sigma, 4),
                     "growth_percentiles": pcts,
                     "growth_flags": growth_flags,
+                    "earnings_g_raw": earnings_g_raw,
+                    "market_growth_base_raw": market_growth_base_raw,
+                    "eia_band_low": EIA_AEO_GROWTH_LOW,
+                    "eia_band_high": EIA_AEO_GROWTH_HIGH,
+                    "growth_spread_applied": round(spread, 4) if spread is not None else None,
                     "operating_cash_flow": ocf_val,
                     "capex": capex_val,
                     "levered_fcf_0": levered_fcf,
@@ -333,15 +383,41 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
     snap["source_mode"] = "verified_run_snapshot (offline file)"
     snap["offline_loaded_at"] = retrieval_time
     snap["normalization_years"] = 1
-    # Apply optional growth overrides (e.g., EIA AEO sector anchor) in offline mode too
-    if market_growth_base > 0:
-        base_g_override = max(0.005, min(0.10, market_growth_base))
-        spread_override = max(0.005, min(0.05, growth_spread)) if growth_spread > 0 else 0.015
+    # Apply optional growth overrides (e.g., EIA AEO sector anchor) in offline mode too.
+    # Values are used RAW with no enforced clamps; Bear/Bull = Base +/- spread with no
+    # Bear floor / Bull cap. Spread chain mirrors the live path.
+    if market_growth_base > 0 or growth_spread > 0:
+        base_g_override = market_growth_base
+        if growth_spread > 0:
+            spread_override = growth_spread
+            spread_src = "explicit_spread_override"
+        else:
+            hist_sigma_saved = float(snap.get("historical_growth_sigma", 0.0) or 0.0)
+            if hist_sigma_saved > 0 and snap.get("spread_source") != "verified_snapshot":
+                spread_override = hist_sigma_saved
+                spread_src = "historical_revenue_growth_sigma"
+            else:
+                spread_override = EIA_AEO_BAND_HALF_WIDTH
+                spread_src = "eia_aeo_band_default"
         snap["growth_5yr_base"] = round(base_g_override, 4)
-        snap["growth_5yr_bear"] = round(min(base_g_override, max(0.010, base_g_override - spread_override)), 4)
-        snap["growth_5yr_bull"] = round(min(0.10, base_g_override + spread_override), 4)
+        snap["growth_5yr_bear"] = round(base_g_override - spread_override, 4)
+        snap["growth_5yr_bull"] = round(base_g_override + spread_override, 4)
         snap["growth_source"] = "explicit_market_growth_override"
-        snap["spread_source"] = "explicit_spread_override" if growth_spread > 0 else "fixed_default_150bp"
+        snap["spread_source"] = spread_src
+        snap["market_growth_base_raw"] = round(base_g_override, 4)
+        snap["growth_spread_applied"] = round(spread_override, 4)
+        snap["eia_band_low"] = EIA_AEO_GROWTH_LOW
+        snap["eia_band_high"] = EIA_AEO_GROWTH_HIGH
+        flags = _growth_advisory_flags(
+            float(snap.get("growth_5yr_bear")),
+            float(snap.get("growth_5yr_base")),
+            float(snap.get("growth_5yr_bull")))
+        if spread_src == "historical_revenue_growth_sigma" and spread_override > SUGGESTED_SPREAD_MAX:
+            flags.append(
+                f"Bear/Bull spread {spread_override*100:.2f}pp exceeds suggested "
+                f"{SUGGESTED_SPREAD_MAX*100:.0f}pp ceiling (historical revenue sigma "
+                "inflated by weather/fuel pass-through noise) — value NOT clamped")
+        snap["growth_flags"] = flags
     return snap
 
 
@@ -480,6 +556,15 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         f"Bear/Base/Bull = `{snap['growth_5yr_bear']*100:.2f}% / {snap['growth_5yr_base']*100:.2f}% / {snap['growth_5yr_bull']*100:.2f}%` | "
         f"Spread = `{_spread_label(snap.get('spread_source'))}`"
     )
+    prov_bits = []
+    if snap.get("earnings_g_raw") is not None:
+        prov_bits.append(f"raw yfinance earningsGrowth = {float(snap['earnings_g_raw'])*100:.2f}%")
+    if snap.get("market_growth_base_raw") is not None:
+        prov_bits.append(f"raw override input = {float(snap['market_growth_base_raw'])*100:.2f}%")
+    if snap.get("growth_spread_applied") is not None:
+        prov_bits.append(f"applied spread = {float(snap['growth_spread_applied'])*100:.2f}pp")
+    if prov_bits:
+        growth_line += " | Provenance: " + "; ".join(prov_bits)
     pcts = snap.get("growth_percentiles")
     if pcts:
         # Comment on what rate is used: the company's own raw trailing percentiles.
@@ -502,14 +587,24 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     if snap.get("growth_source") == "eia_aeo_market_growth_fallback":
         fallback_lines.append(
             "- ⚠️ **US EIA AEO fallback applied:** yfinance analyst earnings growth was unavailable, "
-            "so Base 5-yr growth uses the fixed EIA electricity-demand anchor (~1.3%). "
+            "so Base 5-yr growth uses the EIA AEO Reference-case electricity-demand anchor "
+            f"({EIA_AEO_GROWTH_REFERENCE*100:.1f}%, used raw/unclamped; band Low "
+            f"{EIA_AEO_GROWTH_LOW*100:.1f}% – High {EIA_AEO_GROWTH_HIGH*100:.1f}%). "
             "Refresh by fetching the current EIA AEO figure and passing `--market-growth-base <rate>`."
+        )
+    if snap.get("spread_source") == "eia_aeo_band_default":
+        fallback_lines.append(
+            "- ⚠️ **US EIA AEO band spread applied (default):** no `--growth-spread` override and no "
+            "usable historical revenue-growth sigma (fewer than 3 usable years), so Bear/Bull use the "
+            f"US EIA AEO electricity-demand band (Low {EIA_AEO_GROWTH_LOW*100:.1f}% – High "
+            f"{EIA_AEO_GROWTH_HIGH*100:.1f}%/yr) half-width {EIA_AEO_BAND_HALF_WIDTH*100:.2f}pp around Base. "
+            "Pass `--growth-spread <rate>` to override."
         )
     if snap.get("spread_source") == "fixed_default_150bp":
         fallback_lines.append(
-            "- ⚠️ **Fixed 1.50pp Bear/Bull spread applied:** no historical revenue-growth sigma "
-            "(fewer than 3 usable years) and no `--growth-spread` override, so Bear/Bull are "
-            "Base ± 1.50pp. Pass `--growth-spread <rate>` to override."
+            "- ⚠️ **Fixed 1.50pp Bear/Bull spread (legacy snapshot):** this run preserved a legacy "
+            "snapshot whose spread was a fixed 1.50pp default. Re-run live to apply the current "
+            "spread chain (explicit override → historical revenue sigma → EIA AEO band)."
         )
     if float(snap.get("total_debt", 0.0)) <= 0:
         fallback_lines.append(
@@ -614,9 +709,9 @@ def main():
     parser.add_argument("--normalize-window", type=int, default=1,
                         help="Number of fiscal years to average for OCF/CapEx (default 1 = latest year; 3 recommended for utilities to smooth CapEx cycles)")
     parser.add_argument("--market-growth-base", type=float, default=0.0,
-                        help="Optional decimal override for Base 5-yr growth (e.g., 0.013 for EIA AEO 1.3%% electricity-demand anchor); default = analyst consensus")
+                        help="Optional decimal override for Base 5-yr growth (e.g., 0.013 for EIA AEO 1.3%% electricity-demand anchor); used as given with NO clamp; default = analyst consensus")
     parser.add_argument("--growth-spread", type=float, default=0.0,
-                        help="Optional decimal override for Bear/Bull spread around Base growth (e.g., 0.004 for EIA AEO 0.9%%-1.6%% range); default = historical revenue-growth sigma")
+                        help="Optional decimal override for Bear/Bull spread around Base growth (e.g., 0.004 for EIA AEO 0.9%%-1.6%% band); used as given with NO clamp; default = historical revenue-growth sigma, else EIA AEO band half-width")
     args = parser.parse_args()
 
     try:

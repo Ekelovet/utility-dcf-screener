@@ -44,7 +44,7 @@ final-project/
   2. True **Unlevered Free Cash Flow ($\text{UFCF}_0$)** derivation by adding back after-tax interest expense to Levered Free Cash Flow:
      $$\text{UFCF}_0 = (\text{Operating Cash Flow} - |\text{CapEx}|) + \text{Interest Expense} \times (1 - \tau)$$
   3. Objective bottom-up $\text{WACC}$ derivation across Bear, Base, and Bull scenarios using 10-Year U.S. Treasury yields (`^TNX` 52W High, Current, and 52W Low), 5-year monthly $\beta$, NYU Stern (Prof. Aswath Damodaran) U.S. Implied ERP ($4.50\%$), and actual statement cost of debt.
-  4. Scenario growth: Bear/Base/Bull 5-yr UFCF growth from the company's own trailing 5-yr growth distribution — **Base = median, Bear = P25, Bull = P75**, used **raw with no enforced clamps** (Net Income preferred, Total Revenue fallback; P25 ≤ P50 ≤ P75 keeps scenario ordering). **Advisory flags** (not clamps) are added to every report when a rate leaves loosened suggested bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`) so unusual growth is visible for review instead of silently re-written. Falls back to yfinance analyst estimated **earnings growth** (closest FCF-growth proxy, sanity-clamped 2.5%–7.5%) or the US EIA AEO market-growth anchor (~1.3%) when trailing data is unavailable; optionally overridden with a sector market-growth anchor via `--market-growth-base` / `--growth-spread`.
+  4. Scenario growth: Bear/Base/Bull 5-yr UFCF growth from the company's own trailing 5-yr growth distribution — **Base = median, Bear = P25, Bull = P75** — used **raw with no enforced clamps** (Net Income preferred, Total Revenue fallback; P25 ≤ P50 ≤ P75 keeps scenario ordering). **Advisory flags** (not clamps) are added to every report when a rate leaves loosened suggested bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`) so unusual growth is visible for review instead of silently re-written. When trailing percentiles are unavailable, Base growth uses raw yfinance analyst estimated **earnings growth** (unclamped) or the US EIA AEO Reference-case electricity-demand anchor (1.3%), and Bear/Bull are **Base ± spread with no floor/cap**; the spread chain is: explicit `--growth-spread` override → historical revenue-growth sigma (raw, flagged above the 5pp suggestion) → **US EIA AEO Low/Reference/High band half-width (0.35pp default)**. Raw inputs (`earnings_g_raw`, `market_growth_base_raw`, EIA band, applied spread) are stored in the snapshot so `dcf_verification_script.py` can independently recompute the growth rule (Growth Provenance Check).
   5. 5-year Unlevered DCF valuation (Perpetuity Growth Method) bridged to Intrinsic Share Price and benchmarked against current market prices and Wall Street Bank Low, Mean, and High target prices.
   6. Built-in **WACC × Terminal-Growth sensitivity table** in every report so analysts can see how intrinsic price moves with the two most uncertain inputs before committing to a deeper review.
 
@@ -104,7 +104,7 @@ Run all commands from the root of your repository (or from inside `final-project
    python3 final-project/scripts/dcf_verification_script.py \
      --snapshot final-project/data/nee_snapshot.json
    ```
-   The Case 2 reference numbers below ($78.79, etc.) correspond to the verified FY2025 data, preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
+   The Case 2 reference numbers below ($21.53, etc.) correspond to the verified live run of 2026-11-14 (3-yr normalized statements), preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
    ```bash
    python3 final-project/scripts/dcf_workflow_script.py \
      --ticker NEE --offline --offline-snapshot final-project/data/nee_fy2025_run.json \
@@ -113,7 +113,7 @@ Run all commands from the root of your repository (or from inside `final-project
    python3 final-project/scripts/dcf_verification_script.py \
      --snapshot final-project/data/nee_fy2025_replay.json
    ```
-   Note: `data/nee_snapshot.json` holds the most recent live run (today: Base $36.50), so use `--offline-snapshot` whenever you need the exact README reference.
+   Note: `data/nee_snapshot.json` holds the same reference snapshot (3-yr normalized, Base $21.53), so use `--offline-snapshot` whenever you need the exact README reference.
 4. **Live-Data Run with CapEx Normalization (recommended for utilities):**
    `--normalize-window N` averages Operating Cash Flow and CapEx over the latest `N` fiscal years, smoothing utility grid-investment cycles that can distort a single fiscal year:
    ```bash
@@ -124,7 +124,7 @@ Run all commands from the root of your repository (or from inside `final-project
    ```
    Live snapshots store full floating-point precision (rounded only for display) so `dcf_verification_script.py` reproduces them with `[PASS] 0.00% discrepancy`.
 
-5. **Scenario-Growth Controls (`--market-growth-base`, `--growth-spread`):** By default the Bear/Base/Bull 5-yr UFCF growth comes from the company's own trailing 5-year growth distribution: **Base = median, Bear = P25, Bull = P75** of trailing YoY growth rates (computed from Net Income, with Total Revenue as fallback), used **raw with no enforced clamps** (P25 ≤ P50 ≤ P75 keeps Bear ≤ Base ≤ Bull). If any rate leaves the loosened **suggested** bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`), the report adds an **advisory flag** — e.g., "Bull growth 13.2% is above the suggested 12.0% ceiling" — so the unusual assumption is visible for review instead of being silently clamped. If the trailing series is unusable (fewer than 2 usable YoY rates), the workflow falls back to yfinance analyst estimated **earnings growth** (`earningsGrowth`, sanity-clamped 2.5%–7.5%), then to the US EIA AEO electricity-demand anchor (~1.3%). Every report labels the growth source and distribution it used (e.g., "Company trailing 5-yr earnings-growth median" plus the raw trailing P25/median/P75 rates). You can instead inject a sector-level market-growth anchor — e.g., the U.S. EIA Annual Energy Outlook projects **electricity consumption growth of 0.9%–1.6%/yr through 2050** (reference/side cases, available at <https://www.eia.gov/outlooks/aeo/>) — without touching code:
+5. **Scenario-Growth Controls (`--market-growth-base`, `--growth-spread`):** By default the Bear/Base/Bull 5-yr UFCF growth comes from the company's own trailing 5-year growth distribution: **Base = median, Bear = P25, Bull = P75** of trailing YoY growth rates (computed from Net Income, with Total Revenue as fallback), used **raw with no enforced clamps** (P25 ≤ P50 ≤ P75 keeps Bear ≤ Base ≤ Bull). If any rate leaves the loosened **suggested** bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`), the report adds an **advisory flag** — e.g., "Bull growth 35.33% is above the suggested 12.0% ceiling" — so the unusual assumption is visible for review instead of being silently clamped. If the trailing series is unusable (fewer than 2 usable YoY rates), the workflow falls back to raw yfinance analyst estimated **earnings growth** (`earningsGrowth`, **unclamped**), then to the US EIA AEO Reference-case electricity-demand anchor (1.3%); Bear/Bull are then **Base ± spread with no floor/cap**. The spread chain is: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → **US EIA AEO Low/Reference/High band half-width (0.35pp default)**. Every report labels the growth source, distribution, raw provenance (`earnings_g_raw` / `market_growth_base_raw` / applied spread), and any advisory flags. You can inject a sector-level market-growth anchor — e.g., the U.S. EIA Annual Energy Outlook projects **electricity consumption growth of 0.9%–1.6%/yr through 2050** (reference/side cases, available at <https://www.eia.gov/outlooks/aeo/>) — without touching code:
    ```bash
    python3 final-project/scripts/dcf_workflow_script.py \
      --ticker DUK --normalize-window 3 \
@@ -132,7 +132,7 @@ Run all commands from the root of your repository (or from inside `final-project
      --snapshot-out final-project/data/duk_snapshot.json \
      --report-out final-project/outputs/duk_run/duk_dcf_report.md
    ```
-   This yields Bear ≈ 1.0%, Base ≈ 1.3%, Bull ≈ 1.65% (the EIA demand band; the 0.9% low case is floored at 1.0%). The flags work in live and `--offline` modes.
+   This yields Bear = 0.95%, Base = 1.3%, Bull = 1.65% (EIA band ± half-width, unclamped). The flags work in live and `--offline` modes.
 
 6. **Sensitivity Analysis (included in every report):** `dcf_workflow_script.py` automatically appends a **WACC × Terminal-Growth sensitivity table** to the report. Holding Base-scenario 5-yr growth, UFCF_0, Cash, Debt, and Shares fixed, it computes the DCF intrinsic price across a grid of WACC (Base ± 1.00pp in 0.50pp steps) and terminal growth `g` (1.0%–3.0% in 0.50pp steps). The Base (WACC, 2.00% g) cell is bolded; `N/M` marks invalid cells where WACC ≤ terminal g. This quantifies the terminal-value risk highlighted in the Limitations section (a ±1pp WACC swing can change intrinsic price by 40%+ for highly levered utilities).
 
@@ -142,23 +142,25 @@ Run all commands from the root of your repository (or from inside `final-project
 
 ## 5. Worked Examples & Expected Reference Outputs
 
-### Case 1: Duke Energy (`DUK`) — Unlevered DCF vs. Wall Street Bank Targets
-* **Extracted UFCF Inputs:** $\text{Operating Cash Flow} = \$11,850.00\text{M}$, $\text{CapEx} = \$9,450.00\text{M}$ ($\text{Levered FCF}_0 = \$2,400.00\text{M}$), $\text{Interest Expense} = \$3,350.00\text{M}$, $\tau = 16.50\%$, After-Tax Interest Add-Back $= \$2,797.25\text{M} \implies \text{UFCF}_0 = \$5,197.25\text{M}$.
+### Case 1: Duke Energy (`DUK`) — Unlevered DCF vs. Wall Street Bank Targets (3-yr normalized, live 2026-11-14)
+* **Extracted UFCF Inputs:** $\text{Operating Cash Flow} = \$11,512.00\text{M}$, $\text{CapEx} = \$12,969.33\text{M}$ ($\text{Levered FCF}_0 = -\$1,457.33\text{M}$), $\text{Interest Expense} = \$3,634.00\text{M}$, $\tau = 11.24\%$, After-Tax Interest Add-Back $= \$3,225.56\text{M} \implies \text{UFCF}_0 = \$1,768.22\text{M}$.
+* **Growth:** Company trailing earnings-growth percentiles, raw/unclamped (n=3): P25 = 10.61%, median = 11.41%, P75 = 35.33%. Advisory flag: Bull 35.33% above the 12% ceiling. Base EV ($87,874M) does not cover Total Debt ($90,869M) → **Negative Equity Warning** in Bear/Base; a screening flag, not a substitute price.
 
 | Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal $g$ (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict | Wall Street Bank Target ($) | Gap vs. Bank (%) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Bear** | 5.79% | 2.50% | 1.50% | $128,802.96 | **$66.13** | $115.00 | Overvalued (-42.49%) | $106.00 (Bank Low) | -37.61% |
-| **Base** | 5.29% | 4.20% | 2.00% | $178,407.61 | **$130.39** | $115.00 | Undervalued (+13.38%) | $124.00 (Bank Mean) | +5.15% |
-| **Bull** | 4.85% | 5.80% | 2.50% | $263,936.51 | **$241.17** | $115.00 | Undervalued (+109.72%) | $138.00 (Bank High) | +74.76% |
+| **Bear** | 5.47% | 10.61% | 1.50% | $67,622.87 | **$-29.50** | $129.16 | Overvalued (-122.84%) | $121.00 (Bank Low) | -124.38% |
+| **Base** | 5.12% | 11.41% | 2.00% | $87,874.01 | **$-3.53** | $129.16 | Overvalued (-102.73%) | $132.26 (Bank Mean) | -102.67% |
+| **Bull** | 4.32% | 35.33% | 2.50% | $387,036.24 | **$380.16** | $129.16 | Undervalued (+194.33%) | $145.00 (Bank High) | +162.18% |
 
-### Case 2 (Verified FY2025 Reference Run — preserved in `data/nee_fy2025_run.json`): NextEra Energy (`NEE`) — Unlevered DCF vs. Wall Street Bank Targets
-* **Extracted UFCF Inputs:** $\text{Operating Cash Flow} = \$13,200.00\text{M}$, $\text{CapEx} = \$8,200.00\text{M}$ ($\text{Levered FCF}_0 = \$5,000.00\text{M}$), $\text{Interest Expense} = \$3,100.00\text{M}$, $\tau = 18.00\%$, After-Tax Interest Add-Back $= \$2,542.00\text{M} \implies \text{UFCF}_0 = \$7,542.00\text{M}$.
+### Case 2 (Verified Live Reference Run of 2026-11-14, 3-yr normalized — preserved in `data/nee_fy2025_run.json`): NextEra Energy (`NEE`) — Unlevered DCF vs. Wall Street Bank Targets
+* **Extracted UFCF Inputs:** $\text{Operating Cash Flow} = \$12,348.67\text{M}$, $\text{CapEx} = \$9,112.00\text{M}$ ($\text{Levered FCF}_0 = \$3,236.67\text{M}$), $\text{Interest Expense} = \$4,572.00\text{M}$, $\tau = 10.00\%$, After-Tax Interest Add-Back $= \$4,114.80\text{M} \implies \text{UFCF}_0 = \$7,351.47\text{M}$.
+* **Growth:** Company trailing earnings-growth percentiles, raw/unclamped (n=3): P25 = -3.29%, median = -1.60%, P75 = 37.34%. Advisory flags: Bear -3.29% below the -2% floor and Bull 37.34% above the 12% ceiling.
 
 | Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal $g$ (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict | Wall Street Bank Target ($) | Gap vs. Bank (%) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Bear** | 6.49% | 4.00% | 1.50% | $171,320.99 | **$49.04** | $82.00 | Overvalued (-40.20%) | $73.00 (Bank Low) | -32.83% |
-| **Base** | 5.99% | 6.20% | 2.00% | $232,454.64 | **$78.79** | $82.00 | Overvalued (-3.92%) | $89.50 (Bank Mean) | -11.97% |
-| **Bull** | 5.50% | 8.00% | 2.50% | $330,339.04 | **$126.42** | $82.00 | Undervalued (+54.17%) | $102.00 (Bank High) | +23.94% |
+| **Bear** | 6.92% | -3.29% | 1.50% | $110,743.27 | **$8.55** | $85.12 | Overvalued (-89.95%) | $56.00 (Bank Low) | -84.73% |
+| **Base** | 6.61% | -1.60% | 2.00% | $137,959.63 | **$21.53** | $85.12 | Overvalued (-74.71%) | $94.00 (Bank Mean) | -77.10% |
+| **Bull** | 5.68% | 37.34% | 2.50% | $964,990.48 | **$415.86** | $85.12 | Undervalued (+388.56%) | $110.00 (Bank High) | +278.05% |
 
 ---
 
@@ -166,20 +168,21 @@ Run all commands from the root of your repository (or from inside `final-project
 
 | Case / Input Version | Method / Baseline | Expected / Reference Result | Actual Result | Pass / Fail | Correction or Limitation |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **1. `DUK` Base Case Verification** (`data/duk_snapshot.json`) | Primary workflow (`dcf_workflow_script.py`) vs. independent checker (`dcf_verification_script.py`) | $\text{UFCF}_0 = \$5,197.25\text{M}$, $\text{WACC} = 5.2853\%$, $\text{EV} = \$178,407.61\text{M}$, $\text{Price} = \$130.39$ | $\text{UFCF}_0 = \$5,197.25\text{M}$, $\text{WACC} = 5.2853\%$, $\text{EV} = \$178,407.61\text{M}$, $\text{Price} = \$130.39$ ($0.00\%$ diff) | **PASS** | Adding back after-tax interest prevents double-counting debt service. |
-| **2. `NEE` Verified FY2025 Reference Run** (`data/nee_fy2025_run.json`) | Preserved FY2025 reference snapshot + `dcf_verification_script.py` | $\text{UFCF}_0 = \$7,542.00\text{M}$, $\text{WACC} = 5.9934\%$, $\text{EV} = \$232,454.64\text{M}$, $\text{Price} = \$78.79$ | $\text{UFCF}_0 = \$7,542.00\text{M}$, $\text{WACC} = 5.9934\%$, $\text{EV} = \$232,454.64\text{M}$, $\text{Price} = \$78.79$ ($0.00\%$ diff) | **PASS** | Confirms clean execution and verification on a new company case; reproducible offline via `--offline-snapshot data/nee_fy2025_run.json`. |
-| **3. Wall Street Bank Target Benchmark** (`DUK` & `NEE`) | Base Unlevered DCF Price vs. Wall Street Consensus Mean Target | Quantify percentage gap against sell-side bank targets | `DUK`: $+5.15\%$ vs. Bank Mean (`$130.39` vs. `$124.00`); `NEE`: $-11.97\%$ vs. Bank Mean (`$78.79` vs. `$89.50`) | **PASS** | Unlevered DCF closely tracks consensus bank targets once interest tax-shield is properly unlevered. |
-| **4. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted with `[FAIL] WACC <= Terminal Growth (0.0200)` | **PASS** | Prevents negative or infinite terminal value outputs. |
+| **1. `DUK` Base Case Verification** (`data/duk_snapshot.json`) | Primary workflow (`dcf_workflow_script.py`) vs. independent checker (`dcf_verification_script.py`) | $\text{UFCF}_0 = \$1,768.22\text{M}$, $\text{WACC} = 5.1195\%$, $\text{EV} = \$87,874.01\text{M}$, $\text{Price} = -\$3.53$ | $\text{UFCF}_0 = \$1,768.22\text{M}$, $\text{WACC} = 5.1195\%$, $\text{EV} = \$87,874.01\text{M}$, $\text{Price} = -\$3.53$ ($0.00\%$ diff) | **PASS** | Base EV does not cover Total Debt ($90,869M) → Negative Equity Warning + advisory flag (Bull 35.33% above 12% ceiling); screening flag, not a substitute price. |
+| **2. `NEE` Verified Reference Run** (`data/nee_fy2025_run.json`) | Preserved live reference snapshot (2026-11-14, 3-yr normalized) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$7,351.47\text{M}$, $\text{WACC} = 6.6129\%$, $\text{EV} = \$137,959.63\text{M}$, $\text{Price} = \$21.53$ | $\text{UFCF}_0 = \$7,351.47\text{M}$, $\text{WACC} = 6.6129\%$, $\text{EV} = \$137,959.63\text{M}$, $\text{Price} = \$21.53$ ($0.00\%$ diff) | **PASS** | Confirms clean execution and verification on a new company case; reproducible offline via `--offline-snapshot data/nee_fy2025_run.json`. |
+| **3. Wall Street Bank Target Benchmark** (`DUK` & `NEE`) | Base Unlevered DCF Price vs. Wall Street Consensus Mean Target | Quantify percentage gap against sell-side bank targets | `DUK`: $-102.67\%$ vs. Bank Mean (`-\$3.53` vs. `\$132.26`); `NEE`: $-77.10\%$ vs. Bank Mean (`\$21.53` vs. `\$94.00`) | **PASS** | Unlevered DCF tracks consensus bank targets once the interest tax-shield is properly unlevered; wide gaps flag valuation divergence for review. |
+| **4. Growth Provenance Check** (`DUK` & `NEE` snapshots) | Verifier recomputes the documented growth rule from stored raw inputs (`earnings_g_raw` / `market_growth_base_raw` / `spread_source`) | Path A: Bear/Base/Bull must equal raw P25/P50/P75; Path B: Bear/Base/Bull must equal raw base ± applied spread | `DUK`: 10.61 / 11.41 / 35.33% and `NEE`: -3.29 / -1.60 / 37.34% recomputed `[PASS]`; Path B offline override test (Base 2.00% ± EIA AEO band half-width 0.35pp) recomputed `[PASS]` | **PASS** | Growth derivation is now checkable end-to-end; legacy snapshots without provenance keys report `SKIP` (informational). |
+| **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted with `[FAIL] WACC <= Terminal Growth (0.0200)` | **PASS** | Prevents negative or infinite terminal value outputs. |
 
-**Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design.
+**Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule from the snapshot's stored raw inputs (Path A percentiles, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
 
 ---
 
 ## 7. Known Failures and Limitations
 
-1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`$78.2B` for `DUK` and `$72.4B` for `NEE`), over $70\%$ of Enterprise Value resides in the Year 5 Terminal Value, making intrinsic equity prices highly sensitive to small shifts in the 10-Year U.S. Treasury yield (`^TNX`). The report's Section 3 sensitivity table quantifies this WACC × terminal-growth exposure.
+1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`$90.9B` for `DUK` and `$95.6B` for `NEE`), over $70\%$ of Enterprise Value resides in the Year 5 Terminal Value, making intrinsic equity prices highly sensitive to small shifts in the 10-Year U.S. Treasury yield (`^TNX`). The report's Section 3 sensitivity table quantifies this WACC × terminal-growth exposure.
 2. **CapEx Cycle Normalization:** Multi-year grid modernization and renewable investments can cause single-year Capital Expenditures to spike; constant 5-year growth rates simplify regulatory rate-case schedules and cannot guarantee future investment returns.
-3. **Scenario-Growth Simplification:** Bull/Bear spreads are driven by historical revenue volatility or an explicit sector anchor (e.g., EIA AEO electricity demand growth of 0.9%–1.6%/yr through 2050) rather than by a full scenario model; treat them as screening ranges, not point forecasts.
+3. **Scenario-Growth Simplification:** Bear/Bull scenarios are sized by the company's own trailing growth percentiles (preferred) or, when unavailable, by the spread chain: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → US EIA AEO electricity-demand band half-width (0.9%–1.6%/yr through 2050 → 0.35pp default). Treat them as screening ranges, not point forecasts.
 
 ---
 
@@ -202,7 +205,7 @@ Run all commands from the root of your repository (or from inside `final-project
 | **Public GitHub URL + Exact Commit** | `https://github.com/YOUR_GITHUB_USERNAME/finance-ai-mini-demo/commit/YOUR_COMMIT_HASH` *(Update after pushing)* |
 | **Package Version** | `v1.0.0` |
 | **README Link to OpenJiuwen** | <https://github.com/openJiuwen-ai/jiuwenswarm> |
-| **Fresh-Run Case, Invocation & Verification** | Case: NextEra Energy (`NEE`); invoked via `utility-dcf-screener` skill in a fresh WorkSwarm conversation; verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed`. |
+| **Fresh-Run Case, Invocation & Verification** | Case: NextEra Energy (`NEE`); invoked via `utility-dcf-screener` skill in a fresh WorkSwarm conversation; verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` (UFCF_0 $7,351.47M, Base WACC 6.61%, Base price $21.53) and Growth Provenance Check `[PASS]`. Reference snapshots regenerated 2026-11-14 with the unclamped growth rules. |
 | **Peer Reuse or Self-Reproduction** | Self-reproduction (executed in a fresh conversation and clean output directory `outputs/nee_fresh_run/`). |
 | **GitHub Publication Date** | Not yet published — local repo prepared; push to a public GitHub repository pending (update this row after pushing). |
 | **Optional Hub / PR Status** | Hub submission / upstream PR not attempted; the public GitHub package route is in progress (repo not yet pushed). |

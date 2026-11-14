@@ -2,37 +2,40 @@
 
 ## 1. Statement Extraction & Unlevered FCF (UFCF) Derivation
 - **Data Source Mode:** `verified_run_snapshot (offline file)`
-- **Statement Basis:** `verified FY2025 reference` | Fiscal Period `FY2025` | Retrieved `2026-11-11 12:55:00 UTC (offline reference export)`
+- **Statement Basis:** `3/3 years averaged` | Fiscal Period `2025-12-31` | Retrieved `2026-11-14 07:40:16 UTC`
 - **Saved Audit Snapshot:** `outputs/nee_reference_run/nee_fy2025_replay.json` (USD (in millions, except per-share data))
-- **Unlevered Free Cash Flow (UFCF_0) Derivation:** Operating Cash Flow (`$13,200.00M`) - CapEx (`$8,200.00M`) = Levered FCF (`$5,000.00M`) + After-Tax Interest Add-Back (`$2,542.00M`) = **Baseline UFCF_0 = `$7,542.00M`**
-- **Balance Sheet & Capital Structure:** Cash = `$1,850.00M` | Total Debt = `$72,400.00M` (30.1% weight) | Market Cap = `$168,500.00M` (69.9% weight) | Diluted Shares = `2,055.00M`
-- **Institutional WACC Inputs:** Beta = `0.58` | NYU Stern Implied ERP = `4.50%` | Pre-tax Cost of Debt = `4.28%` | Effective Tax Rate = `18.00%`
-- **10-Year US Treasury (`^TNX`) Benchmarks:** Current = `4.45%` (Base) | 52W High = `4.95%` (Bear) | 52W Low = `3.85%` (Bull)
-- **5-Year UFCF Growth Assumptions:** Source = `Verified saved snapshot` | Bear/Base/Bull = `4.00% / 6.20% / 8.00%` | Spread = `Verified saved snapshot`
+- **Unlevered Free Cash Flow (UFCF_0) Derivation:** Operating Cash Flow (`$12,348.67M`) - CapEx (`$9,112.00M`) = Levered FCF (`$3,236.67M`) + After-Tax Interest Add-Back (`$4,114.80M`) = **Baseline UFCF_0 = `$7,351.47M`**
+- **Balance Sheet & Capital Structure:** Cash = `$2,812.00M` | Total Debt = `$95,619.00M` (34.9% weight) | Market Cap = `$178,522.70M` (65.1% weight) | Diluted Shares = `2,097.31M`
+- **Institutional WACC Inputs:** Beta = `0.60` | NYU Stern Implied ERP = `4.50%` | Pre-tax Cost of Debt = `4.78%` | Effective Tax Rate = `10.00%`
+- **10-Year US Treasury (`^TNX`) Benchmarks:** Current = `5.15%` (Base) | 52W High = `5.36%` (Bear) | 52W Low = `3.85%` (Bull)
+- **5-Year UFCF Growth Assumptions:** Source = `Company trailing 5-yr earnings-growth median` | Bear/Base/Bull = `-3.29% / -1.60% / 37.34%` | Spread = `Company trailing 5-yr earnings-growth percentiles (P25/P75)` | Provenance: raw yfinance earningsGrowth = 93.20% | Trailing rates (n=3, series=`earnings`, raw/unclamped): P25 = `-3.29%` | median = `-1.60%` | P75 = `37.34%`
+- **Growth Advisory Flags** (loosened suggested bounds: Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`; values are **not** clamped — shown for review):
+  - ⚠️ `Bear growth -3.29% is below the suggested -2% floor — deep-decline tail scenario`
+  - ⚠️ `Bull growth 37.34% is above the suggested 12% ceiling — aggressive tail scenario`
 
 ## 2. Derived Scenario Assumptions & Unlevered DCF Output Table
 | Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal g (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict | Wall Street Bank Target ($) | Gap vs. Bank (%) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Bear** | 6.49% | 4.00% | 1.50% | $171,321.26 | **$49.04** | $82.00 | Overvalued (-40.20%) | $73.00 (Bank Low) | -32.83% |
-| **Base** | 5.99% | 6.20% | 2.00% | $232,454.72 | **$78.79** | $82.00 | Overvalued (-3.92%) | $89.50 (Bank Mean) | -11.97% |
-| **Bull** | 5.50% | 8.00% | 2.50% | $330,332.50 | **$126.41** | $82.00 | Undervalued (+54.16%) | $102.00 (Bank High) | +23.94% |
+| **Bear** | 6.92% | -3.29% | 1.50% | $110,743.27 | **$8.55** | $85.12 | Overvalued (-89.95%) | $56.00 (Bank Low) | -84.73% |
+| **Base** | 6.61% | -1.60% | 2.00% | $137,959.63 | **$21.53** | $85.12 | Overvalued (-74.71%) | $94.00 (Bank Mean) | -77.10% |
+| **Bull** | 5.68% | 37.34% | 2.50% | $964,990.48 | **$415.86** | $85.12 | Undervalued (+388.56%) | $110.00 (Bank High) | +278.05% |
 
 ## 3. Sensitivity Analysis (Intrinsic Price vs. WACC & Terminal Growth)
-- **Fixed Inputs:** Base-scenario 5-Yr UFCF Growth = `6.20%`, UFCF_0 = `$7,542.00M`, Cash = `$1,850.00M`, Total Debt = `$72,400.00M`, Shares = `2,055.00M`. Base WACC = `5.99%`. Cells are DCF intrinsic prices ($); the Base (WACC, 2.00% g) cell is **bolded**. `N/M` = invalid (WACC ≤ terminal g).
+- **Fixed Inputs:** Base-scenario 5-Yr UFCF Growth = `-1.60%`, UFCF_0 = `$7,351.47M`, Cash = `$2,812.00M`, Total Debt = `$95,619.00M`, Shares = `2,097.31M`. Base WACC = `6.61%`. Cells are DCF intrinsic prices ($); the Base (WACC, 2.00% g) cell is **bolded**. `N/M` = invalid (WACC ≤ terminal g).
 | WACC (pp vs Base) | g = 1.0% | g = 1.5% | g = 2.0% | g = 2.5% | g = 3.0% |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **-1.00pp** | $82.94 | $97.56 | $117.07 | $144.40 | $185.45 |
-| **-0.50pp** | $69.69 | $80.84 | $95.19 | $114.33 | $141.14 |
-| **+0.00pp** | $59.09 | $67.84 | **$78.79** | $92.86 | $111.65 |
-| **+0.50pp** | $50.42 | $57.45 | $66.04 | $76.78 | $90.59 |
-| **+1.00pp** | $43.20 | $48.95 | $55.85 | $64.28 | $74.82 |
+| **-1.00pp** | $23.88 | $30.73 | $39.47 | $51.03 | $67.00 |
+| **-0.50pp** | $17.28 | $22.69 | $29.41 | $37.99 | $49.33 |
+| **+0.00pp** | $11.86 | $16.22 | **$21.53** | $28.12 | $36.55 |
+| **+0.50pp** | $7.33 | $10.91 | $15.19 | $20.39 | $26.87 |
+| **+1.00pp** | $3.48 | $6.46 | $9.97 | $14.17 | $19.29 |
 
 ## 4. Analytical Observation & Benchmark Comparison
-- **Base Case Valuation vs. Market:** Using true Unlevered Free Cash Flow (`UFCF_0 = $7,542.00M`), a derived Base WACC of `5.99%`, and 5-year growth of `6.20%`, NEE's intrinsic share price is **$78.79** compared to the current market price of **$82.00** (Overvalued by `-3.92%`).
-- **Comparison with Wall Street Bank Targets:** The Base Unlevered DCF value of **$78.79** is within `-11.97%` of the Wall Street Bank Consensus Mean Target (**$89.50**). Adding back after-tax interest (`$2,542.00M`) avoids double-counting debt service when Total Debt (`$72,400.00M`) is deducted in the Enterprise-to-Equity bridge.
+- **Base Case Valuation vs. Market:** Using true Unlevered Free Cash Flow (`UFCF_0 = $7,351.47M`), a derived Base WACC of `6.61%`, and 5-year growth of `-1.60%`, NEE's intrinsic share price is **$21.53** compared to the current market price of **$85.12** (Overvalued by `-74.71%`).
+- **Comparison with Wall Street Bank Targets:** The Base Unlevered DCF value of **$21.53** is within `-77.10%` of the Wall Street Bank Consensus Mean Target (**$94.00**). Adding back after-tax interest (`$4,114.80M`) avoids double-counting debt service when Total Debt (`$95,619.00M`) is deducted in the Enterprise-to-Equity bridge.
 
 ## 5. Model Limitations
-1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`Total Debt = $72,400.00M`), small shifts in the 10-Year US Treasury yield (`^TNX`) and WACC produce large percentage swings in Equity Value.
+1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`Total Debt = $95,619.00M`), small shifts in the 10-Year US Treasury yield (`^TNX`) and WACC produce large percentage swings in Equity Value.
 2. **CapEx Cycle Normalization:** Utility capital expenditure schedules fluctuate across regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles and cannot guarantee future market performance.
 
 ## 6. Verification Status

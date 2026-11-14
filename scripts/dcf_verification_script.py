@@ -16,6 +16,14 @@ A) DATA-QUALITY SANITY CHECKS
 B) INDEPENDENT ARITHMETIC VERIFICATION (Base case)
    Independently verifies the Unlevered FCF derivation (OCF - CapEx + Interest * (1 - TaxRate)),
    bottom-up WACC, Enterprise Value, and Intrinsic Share Price.
+
+C) GROWTH PROVENANCE CHECK
+   Recomputes the documented growth rule from the stored raw inputs and compares with the
+   recorded Bear/Base/Bull scenario growth. Path A (trailing percentiles) must equal raw
+   P25/P50/P75; Path B (analyst / EIA / explicit override) must equal the stored raw input
+   with Bear = Base - spread, Bull = Base + spread, spread from the recorded spread_source
+   chain (explicit override -> historical revenue sigma -> EIA AEO band half-width).
+   Snapshots without provenance keys are reported as SKIP (legacy), not a failure.
 """
 
 import argparse
@@ -26,6 +34,13 @@ TOL_UFCF_M = 1e-2   # $0.01M
 TOL_WACC = 1e-6
 TOL_EV_M = 1e-2     # $0.01M
 TOL_PRICE = 1e-4
+TOL_GROWTH = 5e-4   # growth provenance recompute tolerance (0.05pp)
+
+# US EIA AEO electricity-demand band, mirrored from the workflow script
+EIA_AEO_GROWTH_LOW = 0.009
+EIA_AEO_GROWTH_REFERENCE = 0.013
+EIA_AEO_GROWTH_HIGH = 0.016
+EIA_AEO_BAND_HALF_WIDTH = (EIA_AEO_GROWTH_HIGH - EIA_AEO_GROWTH_LOW) / 2.0  # 0.0035
 
 
 def verify_snapshot(snapshot_path: str) -> None:
@@ -156,6 +171,15 @@ def verify_snapshot(snapshot_path: str) -> None:
     print(f"Recomputed Base EV:   ${ev_check:,.2f}M vs Reported: ${reported['enterprise_value']:,.2f}M (Diff: ${ev_diff:.4f}M)")
     print(f"Recomputed Price:     ${price_check:.4f} vs Reported: ${reported['intrinsic_price']:.4f} (Diff: ${price_diff:.6f})")
 
+    # 4b. Growth-provenance check: recompute the documented growth rule from stored raw
+    #     inputs and compare with the recorded Bear/Base/Bull scenario growth. This makes
+    #     "how was growth calculated" checkable end-to-end instead of arithmetic-only.
+    growth_lines, growth_ok = check_growth_provenance(snap)
+    print("\n=== GROWTH PROVENANCE CHECK ===")
+    print(f"Growth source: {snap.get('growth_source')} | Spread source: {snap.get('spread_source')}")
+    for ln in growth_lines:
+        print(ln)
+
     # 5. Report data-quality findings
     if warnings:
         print(f"\n[DATA-QUALITY WARNINGS: {len(warnings)}]")
@@ -168,11 +192,98 @@ def verify_snapshot(snapshot_path: str) -> None:
             print(f"  - {e}")
         sys.exit(1)
 
+    if not growth_ok:
+        print("[FAIL] Growth provenance mismatch: recorded scenario growth does not match the documented rule recomputed from stored raw inputs.")
+        sys.exit(1)
+
     if ufcf_diff < TOL_UFCF_M and wacc_diff < TOL_WACC and ev_diff < TOL_EV_M and price_diff < TOL_PRICE:
         print("[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price.")
     else:
         print("[FAIL] Discrepancy detected between raw statement inputs and reported DCF output!")
         sys.exit(1)
+
+
+def _expected_spread(snap):
+    """Recompute the expected Bear/Bull spread from the recorded spread_source chain."""
+    ss = snap.get("spread_source", "")
+    if ss == "explicit_spread_override":
+        v = snap.get("growth_spread_applied")
+        return float(v) if v is not None else None
+    if ss == "historical_revenue_growth_sigma":
+        v = snap.get("historical_growth_sigma")
+        return float(v) if v is not None else None
+    if ss == "eia_aeo_band_default":
+        return EIA_AEO_BAND_HALF_WIDTH
+    return None
+
+
+def check_growth_provenance(snap):
+    """Recompute the documented growth rule from stored raw inputs and compare with the
+    recorded Bear/Base/Bull scenario growth. Returns (status_lines, ok).
+
+    - Path A (trailing percentiles): Bear/Base/Bull must equal raw P25/P50/P75.
+    - Path B (analyst / EIA / override): Base must equal the stored raw input and
+      Bear = Base - spread, Bull = Base + spread, with spread from the recorded
+      spread_source chain (explicit override -> historical sigma -> EIA AEO band).
+    Snapshots without the required provenance keys are reported as SKIP (legacy),
+    which is informational, not a failure.
+    """
+    lines = []
+    g_bear = float(snap.get("growth_5yr_bear", float("nan")))
+    g_base = float(snap.get("growth_5yr_base", float("nan")))
+    g_bull = float(snap.get("growth_5yr_bull", float("nan")))
+    gs = snap.get("growth_source", "")
+    pcts = snap.get("growth_percentiles") or {}
+
+    def cmp(rule, expected_bear, expected_base, expected_bull):
+        exp_bear = round(expected_bear, 4)
+        exp_base = round(expected_base, 4)
+        exp_bull = round(expected_bull, 4)
+        ok = (abs(g_bear - exp_bear) <= TOL_GROWTH and
+              abs(g_base - exp_base) <= TOL_GROWTH and
+              abs(g_bull - exp_bull) <= TOL_GROWTH)
+        lines.append(
+            f"  - {rule}: expected Bear/Base/Bull = "
+            f"{exp_bear*100:.2f}% / {exp_base*100:.2f}% / {exp_bull*100:.2f}% "
+            f"vs recorded {g_bear*100:.2f}% / {g_base*100:.2f}% / {g_bull*100:.2f}% -> "
+            + ("[PASS]" if ok else "[FAIL]"))
+        return ok
+
+    ok_all = True
+    if gs.startswith("trailing_") and pcts:
+        ok_all = cmp(f"Path A trailing {pcts.get('series', '?')} percentiles (raw P25/P50/P75)",
+                     pcts["p25"], pcts["p50"], pcts["p75"]) and ok_all
+    elif gs == "analyst_earnings_growth_yfinance":
+        raw = snap.get("earnings_g_raw")
+        spread = _expected_spread(snap)
+        if raw is None or spread is None:
+            lines.append("  - SKIP: analyst path recorded but earnings_g_raw / spread provenance missing (legacy snapshot).")
+        else:
+            base_exp = float(raw)
+            ok_all = cmp(f"Path B analyst earnings growth (raw {base_exp*100:.2f}%, unclamped) + spread",
+                         base_exp - spread, base_exp, base_exp + spread) and ok_all
+    elif gs == "eia_aeo_market_growth_fallback":
+        spread = _expected_spread(snap)
+        if spread is None:
+            lines.append("  - SKIP: spread provenance missing for EIA fallback path (legacy snapshot).")
+        else:
+            base_exp = EIA_AEO_GROWTH_REFERENCE
+            ok_all = cmp(f"Path B EIA AEO Reference anchor (raw {base_exp*100:.2f}%, unclamped) + spread",
+                         base_exp - spread, base_exp, base_exp + spread) and ok_all
+    elif gs == "explicit_market_growth_override":
+        raw = snap.get("market_growth_base_raw")
+        spread = _expected_spread(snap)
+        if raw is None or spread is None:
+            lines.append("  - SKIP: override path recorded but market_growth_base_raw / spread provenance missing (legacy snapshot).")
+        else:
+            base_exp = float(raw)
+            ok_all = cmp(f"Path B explicit override (raw {base_exp*100:.2f}%, unclamped) + spread",
+                         base_exp - spread, base_exp, base_exp + spread) and ok_all
+    elif gs == "verified_snapshot":
+        lines.append("  - SKIP: growth provenance not recorded in legacy verified snapshot.")
+    else:
+        lines.append(f"  - SKIP: unrecognized growth_source '{gs}'.")
+    return lines, ok_all
 
 
 if __name__ == "__main__":
