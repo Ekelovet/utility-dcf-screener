@@ -176,6 +176,17 @@ Run all commands from the root of your repository (or from inside `final-project
 
 **Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule from the snapshot's stored raw inputs (Path A percentiles, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
 
+**Execution evidence (rendered PNG cards, real tool output):** the `evidence/` folder stores four readable screenshots of actual tool execution and verification, matching the course's 2–4 screenshot requirement (Appendix C / §4):
+
+| File | What it shows | Result |
+| :--- | :--- | :--- |
+| `evidence/evidence_1_duk_verification.png` | Independent verifier run on the canonical DUK snapshot (`data/duk_snapshot.json`) | `[PASS] 0.00% discrepancy` |
+| `evidence/evidence_2_nee_verification.png` | Independent verifier run on the NEE fresh-case reference (`data/nee_fy2025_run.json`) | `[PASS] 0.00% discrepancy` |
+| `evidence/evidence_3_nee_offline_replay.png` | Offline replay reproducibility check (`outputs/nee_reference_run/nee_fy2025_replay.json`) | `[PASS] 0.00% discrepancy` |
+| `evidence/evidence_4_constraint_halt.png` | Invalid-input handling: corrupted input (low `^TNX`, zero `beta`) drives Base WACC ≤ 2.00% terminal g | Halts with `ValueError` exit 1 |
+
+The `.txt` transcripts behind each card are stored alongside for easy re-verification.
+
 ---
 
 ## 7. Known Failures and Limitations

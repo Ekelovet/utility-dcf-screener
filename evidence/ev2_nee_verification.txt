@@ -1,0 +1,16 @@
+===== EVIDENCE 2: NEE fresh-case reference verification =====
+=== INDEPENDENT UNLEVERED DCF (UFCF) VERIFICATION CHECK ===
+Target Ticker:        NEE (2025-12-31)
+Recomputed UFCF_0:    $7,351.47M vs Reported: $7,351.47M (Diff: $0.0000M)
+Recomputed Base WACC: 6.6129% vs Reported: 6.6129% (Diff: 0.000000)
+Recomputed Base EV:   $137,959.63M vs Reported: $137,959.63M (Diff: $0.0000M)
+Recomputed Price:     $21.5288 vs Reported: $21.5288 (Diff: $0.000000)
+
+=== GROWTH PROVENANCE CHECK ===
+Growth source: trailing_earnings_growth_median | Spread source: trailing_earnings_growth_percentiles
+  - Path A trailing earnings percentiles (raw P25/P50/P75): expected Bear/Base/Bull = -3.29% / -1.60% / 37.34% vs recorded -3.29% / -1.60% / 37.34% -> [PASS]
+
+[DATA-QUALITY WARNINGS: 2]
+  - growth_5yr_bear = -0.0329 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+  - growth_5yr_bull = 0.3734 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price.

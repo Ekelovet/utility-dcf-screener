@@ -1,0 +1,10 @@
+EXIT CODE: 1
+Traceback (most recent call last):
+  File "/Users/vilhelmekelof/Documents/LTH/Utbyte/HKUST-Kurser/IEDA4000H/Jiuwenswarm_access/dcf_final_project_ieda4000H/scripts/dcf_workflow_script.py", line 757, in <module>
+    main()
+  File "/Users/vilhelmekelof/Documents/LTH/Utbyte/HKUST-Kurser/IEDA4000H/Jiuwenswarm_access/dcf_final_project_ieda4000H/scripts/dcf_workflow_script.py", line 737, in main
+    calc = compute_wacc_and_ufcf_dcf(snap)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/vilhelmekelof/Documents/LTH/Utbyte/HKUST-Kurser/IEDA4000H/Jiuwenswarm_access/dcf_final_project_ieda4000H/scripts/dcf_workflow_script.py", line 461, in compute_wacc_and_ufcf_dcf
+    raise ValueError(f"Financial Constraint Violation in {name}: WACC ({wacc:.4f}) <= g_term ({g_term:.4f}).")
+ValueError: Financial Constraint Violation in Base: WACC (0.0174) <= g_term (0.0200).
