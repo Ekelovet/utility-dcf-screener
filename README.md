@@ -8,6 +8,7 @@ Open-source community contribution linked with [JiuwenSwarm](https://github.com/
 ## Target Folder Structure (Where to Place Downloaded Files)
 
 Create a `final-project/` folder inside your cloned repository and place each downloaded file in the exact location shown below:
+(In this repository the `final-project/` folder *is* the repository root — `README.md`, `scripts/`, `data/`, `outputs/`, `skills/`, and `evidence/` sit directly at the top level; there is no nested `final-project/` subdirectory, and every command in this README is relative to the repo root.)
 
 ```text
 final-project/
@@ -80,57 +81,57 @@ final-project/
 
 ## 4. How to Start (Exact Commands & Skill Invocation — `DUK`/`NEE` shown as worked examples; substitute any utility ticker)
 
-Run all commands from the root of your repository (or from inside `final-project/`). Use the project virtualenv (`source .venv/bin/activate` or prefix `.venv/bin/`) so `yfinance` is available for live data:
+Run all commands from the root of this repository (this repository root *is* the `final-project/` folder of the course layout — there is no nested `final-project/` subdirectory, so all paths below are relative to the repo root). Use the project virtualenv (`source .venv/bin/activate` or prefix `.venv/bin/`) so `yfinance` is available for live data:
 
 1. **Primary Run (Case 1 — Duke Energy `DUK`):**
    ```bash
-   python3 final-project/scripts/dcf_workflow_script.py \
+   python3 scripts/dcf_workflow_script.py \
      --ticker DUK \
-     --snapshot-out final-project/data/duk_snapshot.json \
-     --report-out final-project/outputs/duk_run/duk_dcf_report.md
+     --snapshot-out data/duk_snapshot.json \
+     --report-out outputs/duk_run/duk_dcf_report.md
    ```
 2. **Independent Verification Check (`DUK`):**
    ```bash
-   python3 final-project/scripts/dcf_verification_script.py \
-     --snapshot final-project/data/duk_snapshot.json
+   python3 scripts/dcf_verification_script.py \
+     --snapshot data/duk_snapshot.json
    ```
 3. **Fresh-Case Skill Run (Case 2 — NextEra Energy `NEE`):**
-   Import `final-project/skills/utility-dcf-screener/SKILL.md` into WorkSwarm's Skills interface, open a fresh conversation, and run:
+   Import `skills/utility-dcf-screener/SKILL.md` into WorkSwarm's Skills interface, open a fresh conversation, and run:
    ```bash
-   python3 final-project/scripts/dcf_workflow_script.py \
+   python3 scripts/dcf_workflow_script.py \
      --ticker NEE \
-     --snapshot-out final-project/data/nee_snapshot.json \
-     --report-out final-project/outputs/nee_fresh_run/nee_dcf_report.md
-   python3 final-project/scripts/dcf_verification_script.py \
-     --snapshot final-project/data/nee_snapshot.json
+     --snapshot-out data/nee_snapshot.json \
+     --report-out outputs/nee_fresh_run/nee_dcf_report.md
+   python3 scripts/dcf_verification_script.py \
+     --snapshot data/nee_snapshot.json
    ```
    The Case 2 reference numbers below ($21.53, etc.) correspond to the verified live run of 2026-11-14 (3-yr normalized statements), preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
    ```bash
-   python3 final-project/scripts/dcf_workflow_script.py \
-     --ticker NEE --offline --offline-snapshot final-project/data/nee_fy2025_run.json \
-     --snapshot-out final-project/data/nee_fy2025_replay.json \
-     --report-out final-project/outputs/nee_reference_run/nee_dcf_report.md
-   python3 final-project/scripts/dcf_verification_script.py \
-     --snapshot final-project/data/nee_fy2025_replay.json
+   python3 scripts/dcf_workflow_script.py \
+     --ticker NEE --offline --offline-snapshot data/nee_fy2025_run.json \
+     --snapshot-out data/nee_fy2025_replay.json \
+     --report-out outputs/nee_reference_run/nee_dcf_report.md
+   python3 scripts/dcf_verification_script.py \
+     --snapshot data/nee_fy2025_replay.json
    ```
    Note: `data/nee_snapshot.json` holds the same reference snapshot (3-yr normalized, Base $21.53), so use `--offline-snapshot` whenever you need the exact README reference.
 4. **Live-Data Run with CapEx Normalization (recommended for utilities):**
    `--normalize-window N` averages Operating Cash Flow and CapEx over the latest `N` fiscal years, smoothing utility grid-investment cycles that can distort a single fiscal year:
    ```bash
-   python3 final-project/scripts/dcf_workflow_script.py \
+   python3 scripts/dcf_workflow_script.py \
      --ticker DUK --normalize-window 3 \
-     --snapshot-out final-project/data/duk_snapshot.json \
-     --report-out final-project/outputs/duk_run/duk_dcf_report.md
+     --snapshot-out data/duk_snapshot.json \
+     --report-out outputs/duk_run/duk_dcf_report.md
    ```
    Live snapshots store full floating-point precision (rounded only for display) so `dcf_verification_script.py` reproduces them with `[PASS] 0.00% discrepancy`.
 
 5. **Scenario-Growth Controls (`--market-growth-base`, `--growth-spread`):** By default the Bear/Base/Bull 5-yr UFCF growth comes from the company's own trailing 5-year growth distribution: **Base = median, Bear = P25, Bull = P75** of trailing YoY growth rates (computed from Net Income, with Total Revenue as fallback), used **raw with no enforced clamps** (P25 ≤ P50 ≤ P75 keeps Bear ≤ Base ≤ Bull). If any rate leaves the loosened **suggested** bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`), the report adds an **advisory flag** — e.g., "Bull growth 35.33% is above the suggested 12.0% ceiling" — so the unusual assumption is visible for review instead of being silently clamped. If the trailing series is unusable (fewer than 2 usable YoY rates), the workflow falls back to raw yfinance analyst estimated **earnings growth** (`earningsGrowth`, **unclamped**), then to the US EIA AEO Reference-case electricity-demand anchor (1.3%); Bear/Bull are then **Base ± spread with no floor/cap**. The spread chain is: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → **US EIA AEO Low/Reference/High band half-width (0.35pp default)**. Every report labels the growth source, distribution, raw provenance (`earnings_g_raw` / `market_growth_base_raw` / applied spread), and any advisory flags. You can inject a sector-level market-growth anchor — e.g., the U.S. EIA Annual Energy Outlook projects **electricity consumption growth of 0.9%–1.6%/yr through 2050** (reference/side cases, available at <https://www.eia.gov/outlooks/aeo/>) — without touching code:
    ```bash
-   python3 final-project/scripts/dcf_workflow_script.py \
+   python3 scripts/dcf_workflow_script.py \
      --ticker DUK --normalize-window 3 \
      --market-growth-base 0.013 --growth-spread 0.0035 \
-     --snapshot-out final-project/data/duk_snapshot.json \
-     --report-out final-project/outputs/duk_run/duk_dcf_report.md
+     --snapshot-out data/duk_snapshot.json \
+     --report-out outputs/duk_run/duk_dcf_report.md
    ```
    This yields Bear = 0.95%, Base = 1.3%, Bull = 1.65% (EIA band ± half-width, unclamped). The flags work in live and `--offline` modes.
 
@@ -238,6 +239,7 @@ The `.txt` transcripts behind each card are stored alongside for easy re-verific
 1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`$90.9B` for `DUK` and `$95.6B` for `NEE`), over $70\%$ of Enterprise Value resides in the Year 5 Terminal Value, making intrinsic equity prices highly sensitive to small shifts in the 10-Year U.S. Treasury yield (`^TNX`). The report's Section 3 sensitivity table quantifies this WACC × terminal-growth exposure.
 2. **CapEx Cycle Normalization:** Multi-year grid modernization and renewable investments can cause single-year Capital Expenditures to spike; constant 5-year growth rates simplify regulatory rate-case schedules and cannot guarantee future investment returns.
 3. **Scenario-Growth Simplification:** Bear/Bull scenarios are sized by the company's own trailing growth percentiles (preferred) or, when unavailable, by the spread chain: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → US EIA AEO electricity-demand band half-width (0.9%–1.6%/yr through 2050 → 0.35pp default). Treat them as screening ranges, not point forecasts. In offline mode a spread-only `--growth-spread` preserves the snapshot's recorded Base growth and re-spaces Bear/Bull around it. Two data caveats: (a) YoY rates are built only from positive-value years — a loss year is skipped, so a skipped year creates a multi-year span counted as a single YoY rate, which can bias the trailing percentiles upward; (b) when fewer than 3 revenue years exist, `historical_growth_sigma` falls back to the absolute value of the single available rate (a magnitude, not a true sigma).
+4. **Verification Scope (raw-input fidelity):** `dcf_verification_script.py` independently re-derives the DCF math (UFCF_0, bottom-up WACC, Enterprise Value, intrinsic price, and the documented growth rule) **from the stored snapshot inputs**, so the *calculation pipeline* is verified end-to-end. It does **not** independently re-derive the raw yfinance statement figures from SEC filings or the live sources themselves; raw-input fidelity (that the snapshot faithfully captures what Yahoo Finance actually returned) is trusted as recorded at retrieval time (`retrieval_timestamp`, `source_mode`), not machine-verified against a second data provider. For a fully independent input check, a user would compare the snapshot's `operating_cash_flow` / `capex` / `interest_expense` / `tnx_*` fields against the statement at retrieval time or a second source.
 
 ---
 
