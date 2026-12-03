@@ -133,7 +133,7 @@ Run all commands from the root of this repository (this repository root *is* the
      --snapshot-out data/duk_snapshot.json \
      --report-out outputs/duk_run/duk_dcf_report.md
    ```
-   This yields Bear = 0.95%, Base = 1.3%, Bull = 1.65% (EIA band ± half-width, unclamped). The flags work in live and `--offline` modes.
+   This yields Bear = 0.95%, Base = 1.3%, Bull = 1.65% (EIA band ± half-width, unclamped). The flags work in live and `--offline` modes. A value of `0.0` is an **explicit flat-growth override** (Base = 0%, Bear/Bull = ±spread); only when the flag is omitted (`None`) does the workflow fall back to trailing percentiles / analyst consensus / EIA anchor.
 
 6. **Sensitivity Analysis (included in every report):** `dcf_workflow_script.py` automatically appends a **WACC × Terminal-Growth sensitivity table** to the report. Holding Base-scenario 5-yr growth, UFCF_0, Cash, Debt, and Shares fixed, it computes the DCF intrinsic price across a grid of WACC (Base ± 1.00pp in 0.50pp steps) and terminal growth `g` (1.0%–3.0% in 0.50pp steps). The Base (WACC, 2.00% g) cell is bolded; `N/M` marks invalid cells where WACC ≤ terminal g. This quantifies the terminal-value risk highlighted in the Limitations section (a ±1pp WACC swing can change intrinsic price by 40%+ for highly levered utilities).
 

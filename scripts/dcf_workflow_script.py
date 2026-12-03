@@ -788,11 +788,11 @@ def main():
                                         market_growth_base=args.market_growth_base,
                                         growth_spread=args.growth_spread,
                                         offline_snapshot_path=args.offline_snapshot)
+        calc = compute_wacc_and_ufcf_dcf(snap)
+        snap["calculated_outputs"] = calc
     except ValueError as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         sys.exit(1)
-    calc = compute_wacc_and_ufcf_dcf(snap)
-    snap["calculated_outputs"] = calc
 
     sensitivity = build_sensitivity_table(snap, calc)
     snap["calculated_outputs"]["sensitivity_table"] = sensitivity
