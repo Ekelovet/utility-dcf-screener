@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 import sys
+from typing import Optional
 
 # No company-specific figures are hardcoded in this script. Offline/fallback data is
 # loaded from the last saved run snapshot data/<ticker>_snapshot.json (or an explicit
@@ -178,8 +179,8 @@ def _spread_label(source: str) -> str:
 
 def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                              normalize_window: int = 1,
-                             market_growth_base: float = 0.0,
-                             growth_spread: float = 0.0,
+                             market_growth_base: Optional[float] = None,
+                             growth_spread: Optional[float] = None,
                              offline_snapshot_path: str = "") -> dict:
     """Attempts live extraction from yfinance statements and ^TNX; falls back cleanly if unavailable.
     normalize_window: number of fiscal years to average for OCF/CapEx (1 = latest year only).
@@ -210,18 +211,47 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 capex_val = abs(float(capex_avg) / 1e6)
                 levered_fcf = ocf_val - capex_val
 
-                # 2. Extract Balance Sheet Cash & Total Debt (in USD millions)
+                # 2. Extract Balance Sheet Cash & Total Debt (in USD millions).
+                #    NaN-safe: never silently invent figures; missing/NaN critical
+                #    lines raise so the live branch falls back to the offline snapshot.
                 bs_col = bs.columns[0]
-                cash_val = float(bs.loc["Cash And Cash Equivalents", bs_col]) / 1e6 if "Cash And Cash Equivalents" in bs.index else float(info.get("totalCash", 500e6)) / 1e6
-                debt_val = float(bs.loc["Total Debt", bs_col]) / 1e6 if "Total Debt" in bs.index else float(info.get("totalDebt", 50000e6)) / 1e6
+                if "Cash And Cash Equivalents" in bs.index:
+                    cash_raw = float(bs.loc["Cash And Cash Equivalents", bs_col])
+                    if cash_raw != cash_raw:
+                        raise ValueError("Balance-sheet Cash And Cash Equivalents is NaN in the latest column; refusing to invent a figure.")
+                    cash_val = cash_raw / 1e6
+                elif info.get("totalCash"):
+                    cash_val = float(info.get("totalCash")) / 1e6
+                else:
+                    raise ValueError("Balance-sheet Cash And Cash Equivalents and info.totalCash are both unavailable; refusing to invent a figure.")
+                if "Total Debt" in bs.index:
+                    debt_raw = float(bs.loc["Total Debt", bs_col])
+                    if debt_raw != debt_raw:
+                        raise ValueError("Balance-sheet Total Debt is NaN in the latest column; refusing to invent a figure.")
+                    debt_val = debt_raw / 1e6
+                elif info.get("totalDebt"):
+                    debt_val = float(info.get("totalDebt")) / 1e6
+                else:
+                    raise ValueError("Balance-sheet Total Debt and info.totalDebt are both unavailable; refusing to invent a figure.")
 
                 # 3. Extract Income Statement Interest & Effective Tax Rate
                 inc_col = inc.columns[0]
-                interest_val = abs(float(inc.loc["Interest Expense", inc_col])) / 1e6 if (inc is not None and "Interest Expense" in inc.index) else debt_val * 0.045
+                if inc is not None and "Interest Expense" in inc.index:
+                    interest_raw = float(inc.loc["Interest Expense", inc_col])
+                    if interest_raw != interest_raw:
+                        raise ValueError("Income-statement Interest Expense is NaN in the latest column; refusing to invent a figure.")
+                    interest_val = abs(interest_raw) / 1e6
+                else:
+                    # Documented fallback: 4.50% pre-tax cost of debt when the
+                    # Interest Expense line is unavailable (flagged in the report).
+                    interest_val = debt_val * 0.045
                 if inc is not None and "Tax Provision" in inc.index and "Pretax Income" in inc.index:
                     pretax = float(inc.loc["Pretax Income", inc_col])
                     tax_prov = float(inc.loc["Tax Provision", inc_col])
-                    tax_rate = max(0.10, min(0.30, tax_prov / pretax)) if pretax > 0 else 0.18
+                    if pretax != pretax or tax_prov != tax_prov:
+                        tax_rate = 0.18  # documented default when tax lines are unusable/NaN
+                    else:
+                        tax_rate = max(0.10, min(0.30, tax_prov / pretax)) if pretax > 0 else 0.18
                 else:
                     tax_rate = 0.18
 
@@ -229,11 +259,22 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 after_tax_interest = interest_val * (1.0 - tax_rate)
                 ufcf_val = levered_fcf + after_tax_interest
 
-                # 5. Fetch 10-Year US Treasury Yield (^TNX)
-                tnx = yf.Ticker("^TNX").info or {}
-                tnx_curr = float(tnx.get("regularMarketPrice") or 4.45) / 100.0
-                tnx_high = float(tnx.get("fiftyTwoWeekHigh") or 4.95) / 100.0
-                tnx_low = float(tnx.get("fiftyTwoWeekLow") or 3.85) / 100.0
+                # 5. Fetch 10-Year US Treasury Yield (^TNX). History first (same live
+                #    method as scripts/yf_fetch.py); .info fallback only if history fails.
+                tnx_curr = 0.0445
+                tnx_high = 0.0495
+                tnx_low = 0.0385
+                try:
+                    tnx_hist = yf.Ticker("^TNX").history(period="1y")
+                    if tnx_hist is not None and not tnx_hist.empty:
+                        tnx_curr = float(tnx_hist["Close"].iloc[-1]) / 100.0
+                        tnx_high = float(tnx_hist["High"].max()) / 100.0
+                        tnx_low = float(tnx_hist["Low"].min()) / 100.0
+                except Exception:
+                    tnx_info = (yf.Ticker("^TNX").info or {})
+                    tnx_curr = float(tnx_info.get("regularMarketPrice") or 4.45) / 100.0
+                    tnx_high = float(tnx_info.get("fiftyTwoWeekHigh") or 4.95) / 100.0
+                    tnx_low = float(tnx_info.get("fiftyTwoWeekLow") or 3.85) / 100.0
 
                 # 6. Extract Analyst Consensus Growth & Target Prices
                 #    Base growth uses RAW values with NO enforced clamps:
@@ -248,7 +289,7 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 #    never rewritten.
                 earnings_g_raw = None
                 market_growth_base_raw = None
-                if market_growth_base > 0:
+                if market_growth_base is not None:
                     base_g = market_growth_base
                     market_growth_base_raw = market_growth_base
                     growth_source = "explicit_market_growth_override"
@@ -275,8 +316,8 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 pcts = _trailing_growth_percentiles(inc)
                 growth_flags = []
                 spread = None
-                if market_growth_base > 0 or pcts is None:
-                    if growth_spread > 0:
+                if market_growth_base is not None or pcts is None:
+                    if growth_spread is not None:
                         spread = growth_spread
                         spread_source = "explicit_spread_override"
                     elif hist_sigma > 0:
@@ -308,9 +349,19 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                     spread_source = f"trailing_{pcts['series']}_growth_percentiles"
                     growth_flags = _growth_advisory_flags(bear_g, base_g, bull_g)
 
-                curr_price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 100.0)
-                shares_m = float(info.get("sharesOutstanding") or 1000e6) / 1e6
-                mcap_m = float(info.get("marketCap") or (curr_price * shares_m * 1e6)) / 1e6
+                price_raw = info.get("currentPrice") or info.get("regularMarketPrice")
+                if not price_raw or price_raw != price_raw:
+                    raise ValueError("Market currentPrice / regularMarketPrice is missing or NaN; refusing to invent a price.")
+                curr_price = float(price_raw)
+                shares_raw = info.get("sharesOutstanding")
+                if not shares_raw or shares_raw != shares_raw:
+                    raise ValueError("Market sharesOutstanding is missing or NaN; refusing to invent share count.")
+                shares_m = float(shares_raw) / 1e6
+                mcap_raw = info.get("marketCap")
+                if mcap_raw and mcap_raw == mcap_raw:
+                    mcap_m = float(mcap_raw) / 1e6
+                else:
+                    mcap_m = curr_price * shares_m
 
                 return {
                     "ticker": ticker_symbol,
@@ -358,7 +409,11 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
         except Exception as exc:
             print(f"[INFO] Live yfinance extraction fell back to verified snapshot ({exc}).")
 
-    offline_snapshot_path = offline_snapshot_path or f"data/{ticker_symbol.lower()}_snapshot.json"
+    if not offline_snapshot_path:
+        # Resolve relative to the script location (repo root), not the caller's cwd,
+        # so offline replay works from any working directory.
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        offline_snapshot_path = os.path.join(repo_root, "data", f"{ticker_symbol.lower()}_snapshot.json")
     if not os.path.exists(offline_snapshot_path):
         raise ValueError(
             f"Ticker {ticker_symbol}: offline snapshot file not found at {offline_snapshot_path}. "
@@ -382,14 +437,16 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
         float(snap.get("growth_5yr_bull", 0.030))))
     snap["source_mode"] = "verified_run_snapshot (offline file)"
     snap["offline_loaded_at"] = retrieval_time
-    snap["normalization_years"] = 1
+    # Preserve the snapshot's own normalization window (e.g., a 3-yr averaged run);
+    # only default to the CLI window when the saved snapshot lacks the field.
+    snap.setdefault("normalization_years", normalize_window)
     # Apply optional growth overrides (e.g., EIA AEO sector anchor) in offline mode too.
     # Values are used RAW with no enforced clamps; Bear/Bull = Base +/- spread with no
     # Bear floor / Bull cap. Spread chain mirrors the live path.
-    if market_growth_base > 0 or growth_spread > 0:
+    if market_growth_base is not None or growth_spread is not None:
         # Spread chain first (mirrors the live path): explicit --growth-spread
         # -> saved revenue sigma (if real, not a legacy default) -> EIA AEO band.
-        if growth_spread > 0:
+        if growth_spread is not None:
             spread_override = growth_spread
             spread_src = "explicit_spread_override"
         else:
@@ -401,7 +458,7 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 spread_override = EIA_AEO_BAND_HALF_WIDTH
                 spread_src = "eia_aeo_band_default"
 
-        if market_growth_base > 0:
+        if market_growth_base is not None:
             # Explicit Base override: used raw/unclamped and recorded for provenance.
             base_g_override = market_growth_base
             snap["growth_source"] = "explicit_market_growth_override"
@@ -693,7 +750,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     neg_scenarios = [n for n in ["Bear", "Base", "Bull"] if sc[n]["equity_negative"]]
     if neg_scenarios:
         lines.append(
-            f"3. **Negative Equity Warning ({', '.join(neg_scenarios)}):** The DCF Enterprise Value (`${sc['Base']['enterprise_value']:,.2f}M`) does not cover Total Debt (`${snap['total_debt']:,.2f}M`), producing non-positive intrinsic equity values. "
+            f"3. **Negative Equity Warning ({', '.join(neg_scenarios)}):** The DCF Enterprise Value (`${sc[neg_scenarios[0]]['enterprise_value']:,.2f}M` in the {neg_scenarios[0]} scenario) does not cover Total Debt (`${snap['total_debt']:,.2f}M`), producing non-positive intrinsic equity values. "
             "This typically reflects an elevated utility CapEx cycle (operating cash flow < capital expenditure) and/or conservative growth assumptions. "
             "Re-run with `--normalize-window 3` to smooth multi-year CapEx, or review growth and cost-of-debt assumptions."
         )
@@ -701,10 +758,10 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     lines.extend([
         "",
         "## 6. Verification Status",
-        f"- Run `python3 final-project/scripts/verify_dcf.py --snapshot {snapshot_path}` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.",
+        f"- Run `python3 scripts/dcf_verification_script.py --snapshot {snapshot_path}` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.",
     ])
 
-    os.makedirs(os.path.dirname(report_path), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
     with open(report_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -719,9 +776,9 @@ def main():
                         help="Path to a saved snapshot JSON file for offline mode (default: data/<ticker>_snapshot.json)")
     parser.add_argument("--normalize-window", type=int, default=1,
                         help="Number of fiscal years to average for OCF/CapEx (default 1 = latest year; 3 recommended for utilities to smooth CapEx cycles)")
-    parser.add_argument("--market-growth-base", type=float, default=0.0,
-                        help="Optional decimal override for Base 5-yr growth (e.g., 0.013 for EIA AEO 1.3%% electricity-demand anchor); used as given with NO clamp; default = analyst consensus")
-    parser.add_argument("--growth-spread", type=float, default=0.0,
+    parser.add_argument("--market-growth-base", type=float, default=None,
+                        help="Optional decimal override for Base 5-yr growth (e.g., 0.013 for EIA AEO 1.3%% electricity-demand anchor; 0.0 = flat); used as given with NO clamp; default = analyst consensus / trailing percentiles")
+    parser.add_argument("--growth-spread", type=float, default=None,
                         help="Optional decimal override for Bear/Bull spread around Base growth (e.g., 0.004 for EIA AEO 0.9%%-1.6%% band); used as given with NO clamp; default = historical revenue-growth sigma, else EIA AEO band half-width")
     args = parser.parse_args()
 
@@ -740,7 +797,7 @@ def main():
     sensitivity = build_sensitivity_table(snap, calc)
     snap["calculated_outputs"]["sensitivity_table"] = sensitivity
 
-    os.makedirs(os.path.dirname(args.snapshot_out), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(args.snapshot_out)), exist_ok=True)
     with open(args.snapshot_out, "w", encoding="utf-8") as f:
         json.dump(snap, f, indent=2)
 

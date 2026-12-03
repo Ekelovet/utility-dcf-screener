@@ -73,23 +73,38 @@ def fetch_live(ticker_symbol: str, window: int = 1, force_offline: bool = False,
             ocf_val = float(ocf_val) / 1e6
             capex_val = abs(float(capex_raw) / 1e6)
 
-            cash_val = float(bs.loc["Cash And Cash Equivalents", bs.columns[0]]) / 1e6 \
-                if bs is not None and not bs.empty and "Cash And Cash Equivalents" in bs.index \
-                else float(info.get("totalCash", 500e6)) / 1e6
-            debt_val = float(bs.loc["Total Debt", bs.columns[0]]) / 1e6 \
-                if bs is not None and not bs.empty and "Total Debt" in bs.index \
-                else float(info.get("totalDebt", 50000e6)) / 1e6
+            cash_val = None
+            if bs is not None and not bs.empty and "Cash And Cash Equivalents" in bs.index:
+                cash_raw = float(bs.loc["Cash And Cash Equivalents", bs.columns[0]])
+                if cash_raw == cash_raw:
+                    cash_val = cash_raw / 1e6
+            if cash_val is None and info.get("totalCash"):
+                cash_val = float(info.get("totalCash")) / 1e6
+            if cash_val is None:
+                raise ValueError("Balance-sheet cash and info.totalCash are both unavailable/NaN; refusing to invent a figure.")
+            debt_val = None
+            if bs is not None and not bs.empty and "Total Debt" in bs.index:
+                debt_raw = float(bs.loc["Total Debt", bs.columns[0]])
+                if debt_raw == debt_raw:
+                    debt_val = debt_raw / 1e6
+            if debt_val is None and info.get("totalDebt"):
+                debt_val = float(info.get("totalDebt")) / 1e6
+            if debt_val is None:
+                raise ValueError("Balance-sheet Total Debt and info.totalDebt are both unavailable/NaN; refusing to invent a figure.")
 
             if inc is not None and not inc.empty and "Interest Expense" in inc.index:
-                interest_val = abs(float(inc.loc["Interest Expense", inc.columns[0]])) / 1e6
+                interest_raw = float(inc.loc["Interest Expense", inc.columns[0]])
+                if interest_raw != interest_raw:
+                    raise ValueError("Income-statement Interest Expense is NaN; refusing to invent a figure.")
+                interest_val = abs(interest_raw) / 1e6
             else:
-                interest_val = debt_val * 0.045
+                interest_val = debt_val * 0.045  # documented 4.50% pre-tax cost-of-debt fallback
 
             tax_rate = 0.18
             if inc is not None and not inc.empty and "Tax Provision" in inc.index and "Pretax Income" in inc.index:
                 pretax = float(inc.loc["Pretax Income", inc.columns[0]])
                 tax_prov = float(inc.loc["Tax Provision", inc.columns[0]])
-                if pretax > 0:
+                if pretax == pretax and tax_prov == tax_prov and pretax > 0:
                     tax_rate = max(0.10, min(0.30, tax_prov / pretax))
 
             # --- 10-Year US Treasury (^TNX) ------------------------------------
@@ -109,9 +124,19 @@ def fetch_live(ticker_symbol: str, window: int = 1, force_offline: bool = False,
                 tnx_low = float(tnx_info.get("fiftyTwoWeekLow") or 3.85) / 100.0
 
             # --- Market & analyst consensus ------------------------------------
-            curr_price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 100.0)
-            shares_m = float(info.get("sharesOutstanding") or 1000e6) / 1e6
-            mcap_m = float(info.get("marketCap") or (curr_price * shares_m * 1e6)) / 1e6
+            price_raw = info.get("currentPrice") or info.get("regularMarketPrice")
+            if not price_raw or price_raw != price_raw:
+                raise ValueError("Market currentPrice / regularMarketPrice is missing or NaN; refusing to invent a price.")
+            curr_price = float(price_raw)
+            shares_raw = info.get("sharesOutstanding")
+            if not shares_raw or shares_raw != shares_raw:
+                raise ValueError("Market sharesOutstanding is missing or NaN; refusing to invent share count.")
+            shares_m = float(shares_raw) / 1e6
+            mcap_raw = info.get("marketCap")
+            if mcap_raw and mcap_raw == mcap_raw:
+                mcap_m = float(mcap_raw) / 1e6
+            else:
+                mcap_m = curr_price * shares_m
 
             payload = {
                 "ticker": ticker_symbol,

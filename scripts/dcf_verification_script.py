@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Independent Verification Script for Utilities Unlevered DCF (UFCF) Workflow
-Place this file at: final-project/scripts/verify_dcf.py
+Place this file at: final-project/scripts/dcf_verification_script.py
 
 Re-reads the saved statement snapshot and performs two kinds of checks:
 

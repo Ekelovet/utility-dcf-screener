@@ -10,8 +10,8 @@ For equity research and private equity analysts screening companies in the Utili
 
 ## Configurable Inputs
 - `TICKER`: Stock ticker of the target utility company (e.g., `DUK`, `NEE`).
-- `SNAPSHOT_OUT`: Output path for the dated financial statement JSON snapshot (e.g., `final-project/data/nee_snapshot.json`).
-- `REPORT_OUT`: Output path for the generated Markdown valuation report (e.g., `final-project/outputs/nee_fresh_run/nee_dcf_report.md`).
+- `SNAPSHOT_OUT`: Output path for the dated financial statement JSON snapshot (e.g., `data/nee_snapshot.json`).
+- `REPORT_OUT`: Output path for the generated Markdown valuation report (e.g., `outputs/nee_fresh_run/nee_dcf_report.md`).
 - Optional `NORMALIZE_WINDOW`: average OCF/CapEx over the latest N fiscal years (default 1; 3 recommended for utilities).
 - Optional `MARKET_GROWTH_BASE`: decimal override for Base 5-yr growth (e.g., `0.013` for the EIA AEO electricity-demand anchor).
 - Optional `GROWTH_SPREAD`: decimal override for the Bear/Bull spread around Base growth (e.g., `0.0035` for the EIA AEO 0.9%–1.6% band).
@@ -19,12 +19,12 @@ For equity research and private equity analysts screening companies in the Utili
 ## Step-by-Step Procedure
 1. **Extract & Calculate Unlevered DCF:** Run the workflow script:
    ```bash
-   python3 final-project/scripts/dcf_workflow_script.py --ticker <TICKER> --snapshot-out <SNAPSHOT_OUT> --report-out <REPORT_OUT>
+   python3 scripts/dcf_workflow_script.py --ticker <TICKER> --snapshot-out <SNAPSHOT_OUT> --report-out <REPORT_OUT>
    ```
    Default Bear/Base/Bull growth comes from the company's own trailing 5-yr growth distribution — **Base = median, Bear = P25, Bull = P75**, used **raw with no enforced clamps** (Net Income preferred, Total Revenue fallback; P25 ≤ P50 ≤ P75 keeps ordering). The report adds **advisory flags** (not clamps) when a rate leaves loosened suggested bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`). When trailing data is unavailable, fall back to raw yfinance analyst estimated **earnings growth** (unclamped) or the US EIA AEO Reference-case market-growth anchor (1.3%); Bear/Bull are then **Base ± spread with no floor/cap** using the chain: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → EIA AEO band half-width (0.35pp default). Every report labels the growth source, raw provenance, and shows the trailing P25/median/P75. Supply `--market-growth-base` / `--growth-spread` to inject a sector market-growth anchor instead.
 2. **Independent Verification Check:** Run the independent verification script on the saved snapshot:
    ```bash
-   python3 final-project/scripts/dcf_verification_script.py --snapshot <SNAPSHOT_OUT>
+   python3 scripts/dcf_verification_script.py --snapshot <SNAPSHOT_OUT>
    ```
 3. **Inspect & Report:** Confirm that `[PASS] 0.00% discrepancy confirmed` appears in the tool output and that `<REPORT_OUT>` exists on disk. Verify the report contains the WACC × Terminal-Growth sensitivity table (Section 3) with the Base (WACC, 2.00% g) cell bolded.
 
