@@ -41,4 +41,4 @@
 3. **Negative Equity Warning (Bear):** The DCF Enterprise Value (`$4,326.34M` in the Bear scenario) does not cover Total Debt (`$7,134.00M`), producing non-positive intrinsic equity values. This typically reflects an elevated utility CapEx cycle (operating cash flow < capital expenditure) and/or conservative growth assumptions. Re-run with `--normalize-window 3` to smooth multi-year CapEx, or review growth and cost-of-debt assumptions.
 
 ## 6. Verification Status
-- Run `python3 scripts/dcf_verification_script.py --snapshot data/ugi_snapshot.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
+- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot data/ugi_snapshot.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.

@@ -39,4 +39,4 @@
 2. **CapEx Cycle Normalization:** Utility capital expenditure schedules fluctuate across regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles and cannot guarantee future market performance.
 
 ## 6. Verification Status
-- Run `python3 final-project/scripts/verify_dcf.py --snapshot outputs/nee_reference_run/nee_fy2025_replay.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
+- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot outputs/nee_reference_run/nee_fy2025_replay.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
