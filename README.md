@@ -103,6 +103,7 @@ Run all commands from the root of this repository (this repository root *is* the
    python3 scripts/dcf_verification_script.py \
      --snapshot data/duk_snapshot.json
    ```
+   **Note:** `dcf_workflow_script.py` now runs this verification automatically after every run — it launches the verifier as a separate subprocess on the just-written snapshot and exits non-zero if verification fails. The standalone command above is for a manual re-check of any saved snapshot (e.g., after an offline replay).
 3. **Fresh-Case Skill Run (Case 2 — NextEra Energy `NEE`):**
    Import `skills/utility-dcf-screener/SKILL.md` into WorkSwarm's Skills interface, open a fresh conversation, and run:
    ```bash
@@ -169,9 +170,10 @@ Run all commands from the root of this repository (this repository root *is* the
    0.35pp default). No clamps: report advisory flags, never rewrite assumptions.
 
    OUTPUT (actual files): Save snapshot to `data/[TICKER]_snapshot.json` and report to
-   `outputs/[run_name]/[TICKER]_dcf_report.md`; then run
-   `dcf_verification_script.py --snapshot <snapshot-path>` and keep its output. Report
-   the saved file paths, not just a "done" message.
+   `outputs/[run_name]/[TICKER]_dcf_report.md`; the workflow automatically runs
+   `dcf_verification_script.py --snapshot <snapshot-path>` — keep its printed output
+   (the `[PASS] 0.00% discrepancy` line). Report the saved file paths, not just a
+   "done" message.
 
    BOUNDARIES (permitted changes/approvals): Do not modify `scripts/` or constants.
    Use only documented CLI flags (--market-growth-base, --growth-spread,

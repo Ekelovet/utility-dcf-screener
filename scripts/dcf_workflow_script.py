@@ -6,14 +6,17 @@ Place this file at: final-project/scripts/dcf_workflow_script.py
 Extracts financial statements and US Treasury yields via yfinance (with offline fallback),
 computes Unlevered Free Cash Flow (UFCF_0 = OCF - |CapEx| + Interest * (1 - TaxRate)),
 derives bottom-up Bear/Base/Bull WACC and growth rates, runs a 5-year Unlevered DCF,
-and generates a source-linked Markdown valuation report (with an optional
-self-contained HTML version via --html-out).
+generates a source-linked Markdown valuation report (with an optional self-contained
+HTML version via --html-out), then automatically runs the independent verifier
+(scripts/dcf_verification_script.py) on the saved snapshot and fails loudly if the
+verification does not pass.
 """
 
 import argparse
 import datetime
 import json
 import os
+import subprocess
 import sys
 from typing import Optional
 
@@ -759,7 +762,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     lines.extend([
         "",
         "## 6. Verification Status",
-        f"- Run `python3 scripts/dcf_verification_script.py --snapshot {snapshot_path}` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.",
+        f"- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot {snapshot_path}` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.",
     ])
 
     os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
@@ -955,8 +958,10 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
         )
 
     s6_html = (
-        f"<p>Run <code>python3 scripts/dcf_verification_script.py --snapshot {esc(snapshot_path)}</code> "
-        f"to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.</p>"
+        f"<p>The workflow automatically ran the independent verifier on the saved snapshot after "
+        f"this run. Re-run it manually with <code>python3 scripts/dcf_verification_script.py "
+        f"--snapshot {esc(snapshot_path)}</code> to independently verify UFCF_0, bottom-up WACC, "
+        f"and Base Case DCF arithmetic.</p>"
     )
 
     title = f"Baseline Unlevered DCF (UFCF) & Bank Benchmark Report: {esc(snap['company_name'])} ({esc(snap['ticker'])})"
@@ -1073,6 +1078,22 @@ def main():
     write_markdown_report(snap, calc, args.snapshot_out, args.report_out, sensitivity=sensitivity)
     if args.html_out:
         write_html_report(snap, calc, args.snapshot_out, args.html_out, sensitivity=sensitivity)
+
+    # Automatically run the independent verifier on the snapshot just written. It is kept
+    # as a separate subprocess (separate script, separate process) so the check stays a
+    # genuinely independent second implementation: it re-reads the saved JSON snapshot
+    # from disk and re-derives UFCF_0 / WACC / EV / price, rather than trusting this
+    # process's in-memory results. The workflow exits non-zero if verification fails.
+    verifier_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dcf_verification_script.py")
+    print("\n[VERIFY] Running independent verification on saved snapshot...")
+    verify_result = subprocess.run(
+        [sys.executable, verifier_path, "--snapshot", args.snapshot_out],
+        check=False,
+    )
+    if verify_result.returncode != 0:
+        print(f"[ERROR] Independent verification FAILED (exit {verify_result.returncode}); review the snapshot and rerun.", file=sys.stderr)
+        sys.exit(verify_result.returncode)
+
     base = calc["scenarios"]["Base"]
     print(f"[SUCCESS] Ticker: {snap['ticker']} | Saved Snapshot: {args.snapshot_out} | Saved Report: {args.report_out}" +
           (f" | Saved HTML: {args.html_out}" if args.html_out else ""))
