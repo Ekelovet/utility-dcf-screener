@@ -1,0 +1,186 @@
+{
+  "ticker": "UGI",
+  "company_name": "UGI Corporation",
+  "source_mode": "live_yfinance_statements_and_TNX",
+  "retrieval_timestamp": "2026-11-15 07:30:22 UTC",
+  "fiscal_period": "2025-09-30",
+  "currency": "USD (in millions, except per-share data)",
+  "normalization_years": 3,
+  "statement_basis": "3/3 years averaged",
+  "growth_source": "trailing_earnings_growth_median",
+  "spread_source": "trailing_earnings_growth_percentiles",
+  "historical_growth_sigma": 0.1026,
+  "growth_percentiles": {
+    "series": "earnings",
+    "p25": -0.18186424470875173,
+    "p50": 0.38557253574559036,
+    "p75": 0.9530093161999327,
+    "n": 2
+  },
+  "growth_flags": [
+    "Base growth 38.56% is above the suggested 12% ceiling \u2014 aggressive trailing median; review sustainability",
+    "Bear growth -18.19% is below the suggested -2% floor \u2014 deep-decline tail scenario",
+    "Bull growth 95.30% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
+  ],
+  "earnings_g_raw": null,
+  "market_growth_base_raw": null,
+  "eia_band_low": 0.009,
+  "eia_band_high": 0.016,
+  "growth_spread_applied": null,
+  "operating_cash_flow": 1172.0,
+  "capex": 869.0,
+  "levered_fcf_0": 303.0,
+  "interest_expense": 411.0,
+  "effective_tax_rate": 0.1,
+  "after_tax_interest_addback": 369.90000000000003,
+  "ufcf_0": 672.9000000000001,
+  "cash": 335.0,
+  "total_debt": 7134.0,
+  "market_cap": 8090.75,
+  "shares_outstanding": 214.49,
+  "beta": 0.948,
+  "current_price": 37.72,
+  "bank_target_low": 42.0,
+  "bank_target_mean": 43.5,
+  "bank_target_high": 46.0,
+  "tnx_current": 0.0515,
+  "tnx_52w_high": 0.0536,
+  "tnx_52w_low": 0.0396,
+  "erp_damodaran": 0.045,
+  "growth_5yr_bear": -0.1819,
+  "growth_5yr_base": 0.3856,
+  "growth_5yr_bull": 0.953,
+  "calculated_outputs": {
+    "weights": {
+      "w_e": 0.5314208771901017,
+      "w_d": 0.46857912280989833,
+      "kd_pretax": 0.05761143818334735
+    },
+    "scenarios": {
+      "Bear": {
+        "rf": 0.0536,
+        "ke": 0.09626,
+        "kd_after_tax": 0.05685029436501261,
+        "wacc": 0.07779343470336131,
+        "g_5yr": -0.1819,
+        "g_term": 0.015,
+        "ufcf_year1": 550.4994900000002,
+        "ufcf_year5": 246.59399219477,
+        "pv_ufcf_sum": 1585.6711611624555,
+        "tv_5": 3985.972470849623,
+        "pv_tv": 2740.669242727872,
+        "enterprise_value": 4326.340403890328,
+        "equity_value": -2472.659596109672,
+        "equity_negative": true,
+        "intrinsic_price": -11.52808800461407,
+        "bank_target": 42.0,
+        "bank_label": "Bank Low",
+        "upside_vs_market_pct": -130.56226936536075,
+        "gap_vs_bank_pct": -127.44782858241446,
+        "verdict": "Overvalued"
+      },
+      "Base": {
+        "rf": 0.0515,
+        "ke": 0.09416,
+        "kd_after_tax": 0.051850294365012616,
+        "wacc": 0.0743345552472126,
+        "g_5yr": 0.3856,
+        "g_term": 0.02,
+        "ufcf_year1": 932.3702400000001,
+        "ufcf_year5": 3436.6863793797775,
+        "pv_ufcf_sum": 7693.878566934593,
+        "tv_5": 64515.48358164217,
+        "pv_tv": 45078.16544726735,
+        "enterprise_value": 52772.04401420194,
+        "equity_value": 45973.04401420194,
+        "equity_negative": false,
+        "intrinsic_price": 214.33653790014426,
+        "bank_target": 43.5,
+        "bank_label": "Bank Mean",
+        "upside_vs_market_pct": 468.2304822379223,
+        "gap_vs_bank_pct": 392.727673333665,
+        "verdict": "Undervalued"
+      },
+      "Bull": {
+        "rf": 0.0396,
+        "ke": 0.08226,
+        "kd_after_tax": 0.04935029436501261,
+        "wacc": 0.06683919900162565,
+        "g_5yr": 0.953,
+        "g_term": 0.025,
+        "ufcf_year1": 1314.1737,
+        "ufcf_year5": 19118.84906917919,
+        "pv_ufcf_sum": 29006.947322132553,
+        "tv_5": 468384.2129756652,
+        "pv_tv": 338927.9816824066,
+        "enterprise_value": 367934.92900453915,
+        "equity_value": 361135.92900453915,
+        "equity_negative": false,
+        "intrinsic_price": 1683.6958786169012,
+        "bank_target": 46.0,
+        "bank_label": "Bank High",
+        "upside_vs_market_pct": 4363.668819238868,
+        "gap_vs_bank_pct": 3560.208431775872,
+        "verdict": "Undervalued"
+      }
+    },
+    "sensitivity_table": {
+      "wacc_labels_pp": [
+        -1.0,
+        -0.5,
+        0.0,
+        0.5,
+        1.0
+      ],
+      "g_term_labels": [
+        0.01,
+        0.015,
+        0.02,
+        0.025,
+        0.03
+      ],
+      "base_wacc": 0.0743,
+      "base_g_5yr": 0.3856,
+      "base_wacc_idx": 2,
+      "base_g_term_idx": 2,
+      "current_price": 37.72,
+      "matrix": [
+        [
+          223.43,
+          246.72,
+          275.27,
+          311.06,
+          357.29
+        ],
+        [
+          199.83,
+          218.83,
+          241.69,
+          269.7,
+          304.84
+        ],
+        [
+          179.93,
+          195.68,
+          214.34,
+          236.77,
+          264.27
+        ],
+        [
+          162.94,
+          176.17,
+          191.63,
+          209.94,
+          231.97
+        ],
+        [
+          148.26,
+          159.5,
+          172.49,
+          187.67,
+          205.65
+        ]
+      ]
+    }
+  }
+}

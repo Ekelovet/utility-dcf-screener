@@ -19,7 +19,8 @@ final-project/
 │   ├── data_dictionary.md                    <-- Place data_dictionary.md here
 │   ├── duk_snapshot.json                     (Auto-generated when you run DUK)
 │   ├── nee_snapshot.json                     (Auto-generated when you run NEE)
-│   └── nee_fy2025_run.json                   (Preserved FY2025 reference run: README Case 2)
+│   ├── nee_fy2025_run.json                   (Preserved FY2025 reference run: README Case 2)
+│   └── ugi_snapshot.json                     (Fresh case UGI: README Case 3)
 ├── scripts/
 │   ├── dcf_workflow_script.py                       <-- Place dcf_workflow_script.py here
 │   ├── dcf_verification_script.py                         <-- Place dcf_verification_script.py here
@@ -30,8 +31,10 @@ final-project/
 └── outputs/
     ├── duk_run/
     │   └── duk_dcf_report.md                 (Auto-generated when you run DUK)
-    └── nee_fresh_run/
-        └── nee_dcf_report.md                 (Auto-generated when you run NEE)
+    ├── nee_fresh_run/
+    │   └── nee_dcf_report.md                 (Auto-generated when you run NEE)
+    └── ugi_run/
+        └── ugi_dcf_report.md                 (Fresh case UGI report: README Case 3)
 ```
 
 ---
@@ -178,10 +181,13 @@ Run all commands from the root of this repository (this repository root *is* the
    is trusted, not independently re-derived from live sources.
    ```
 
-   One small filled example (DUK, fresh live run): replace `[TICKER]` with `DUK`,
-   `[run_name]` with `duk_round2`, set INPUTS to `scripts/yf_fetch.py DUK --years 3`
-   with `--normalize-window 3`, and CHECKS should reference the README Case 1 table
-   (`UFCF_0 $1,768.22M`, Base WACC 5.12%, Base price -$3.53) as the expected reference.
+   One small filled example (UGI Corporation, fresh live run): replace `[TICKER]` with
+   `UGI`, `[run_name]` with `ugi_run`, set INPUTS to `scripts/yf_fetch.py UGI --years 3`
+   with `--normalize-window 3` (UGI is a natural-gas distribution utility with heavy
+   CapEx cycles). CHECKS: reference the README Case 3 table below (`UFCF_0 $672.90M`,
+   Base WACC 7.43%, Base price $214.34) and verify with
+   `dcf_verification_script.py --snapshot data/ugi_snapshot.json`
+   (`[PASS] 0.00% discrepancy` + Growth Provenance `[PASS]`).
 
 ---
 
@@ -207,6 +213,16 @@ Run all commands from the root of this repository (this repository root *is* the
 | **Base** | 6.61% | -1.60% | 2.00% | $137,959.63 | **$21.53** | $85.12 | Overvalued (-74.71%) | $94.00 (Bank Mean) | -77.10% |
 | **Bull** | 5.68% | 37.34% | 2.50% | $964,990.48 | **$415.86** | $85.12 | Undervalued (+388.56%) | $110.00 (Bank High) | +278.05% |
 
+### Case 3: UGI Corporation (`UGI`) — Natural-Gas Distribution Utility (3-yr normalized, live 2026-11-15)
+* **Extracted UFCF Inputs:** $\text{Operating Cash Flow} = \$1,172.00\text{M}$, $\text{CapEx} = \$869.00\text{M}$ ($\text{Levered FCF}_0 = \$303.00\text{M}$), $\text{Interest Expense} = \$411.00\text{M}$, $\tau = 10.00\%$, After-Tax Interest Add-Back $= \$369.90\text{M} \implies \text{UFCF}_0 = \$672.90\text{M}$.
+* **Growth:** Company trailing earnings-growth percentiles, raw/unclamped (n=2): P25 = -18.19%, median = 38.56%, P75 = 95.30%. Advisory flags: Base/Bull above the 12% ceiling and Bear below the -2% floor. Bear EV ($4,326M) does not cover Total Debt ($7,134M) → **Negative Equity Warning** in Bear.
+
+| Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal $g$ (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict | Wall Street Bank Target ($) | Gap vs. Bank (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Bear** | 7.78% | -18.19% | 1.50% | $4,326.34 | **$-11.53** | $37.72 | Overvalued (-130.56%) | $42.00 (Bank Low) | -127.45% |
+| **Base** | 7.43% | 38.56% | 2.00% | $52,772.04 | **$214.34** | $37.72 | Undervalued (+468.23%) | $43.50 (Bank Mean) | +392.73% |
+| **Bull** | 6.68% | 95.30% | 2.50% | $367,934.93 | **$1,683.70** | $37.72 | Undervalued (+4363.67%) | $46.00 (Bank High) | +3560.21% |
+
 ---
 
 ## 6. Compact Evaluation Record
@@ -218,6 +234,7 @@ Run all commands from the root of this repository (this repository root *is* the
 | **3. Wall Street Bank Target Benchmark** (`DUK` & `NEE`) | Base Unlevered DCF Price vs. Wall Street Consensus Mean Target | Quantify percentage gap against sell-side bank targets | `DUK`: $-102.67\%$ vs. Bank Mean (`-\$3.53` vs. `\$132.26`); `NEE`: $-77.10\%$ vs. Bank Mean (`\$21.53` vs. `\$94.00`) | **PASS** | Unlevered DCF tracks consensus bank targets once the interest tax-shield is properly unlevered; wide gaps flag valuation divergence for review. |
 | **4. Growth Provenance Check** (`DUK` & `NEE` snapshots) | Verifier recomputes the documented growth rule from stored raw inputs (`earnings_g_raw` / `market_growth_base_raw` / `spread_source`) | Path A: Bear/Base/Bull must equal raw P25/P50/P75; Path B: Bear/Base/Bull must equal raw base ± applied spread | `DUK`: 10.61 / 11.41 / 35.33% and `NEE`: -3.29 / -1.60 / 37.34% recomputed `[PASS]`; Path B offline override test (Base 2.00% ± EIA AEO band half-width 0.35pp) recomputed `[PASS]` | **PASS** | Growth derivation is now checkable end-to-end; legacy snapshots without provenance keys report `SKIP` (informational). |
 | **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted with `[FAIL] WACC <= Terminal Growth (0.0200)` | **PASS** | Prevents negative or infinite terminal value outputs. |
+| **6. `UGI` Fresh-Case Verification** (`data/ugi_snapshot.json`) | Fresh live run (2026-11-15, 3-yr normalized) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$672.90\text{M}$, $\text{WACC} = 7.4335\%$, $\text{EV} = \$52,772.04\text{M}$, $\text{Price} = \$214.34$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]` (Path A -18.19 / 38.56 / 95.30%) | **PASS** | Second fresh case on a natural-gas utility (README Case 3); n=2 trailing rates with all three scenarios flagged outside advisory bounds — screening range, not a point forecast. |
 
 **Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule from the snapshot's stored raw inputs (Path A percentiles, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
 
@@ -262,7 +279,7 @@ The `.txt` transcripts behind each card are stored alongside for easy re-verific
 | **Public GitHub URL + Exact Commit** | `https://github.com/YOUR_GITHUB_USERNAME/finance-ai-mini-demo/commit/YOUR_COMMIT_HASH` *(Update after pushing)* |
 | **Package Version** | `v1.0.0` |
 | **README Link to OpenJiuwen** | <https://github.com/openJiuwen-ai/jiuwenswarm> |
-| **Fresh-Run Case, Invocation & Verification** | Case: NextEra Energy (`NEE`); invoked via `utility-dcf-screener` skill in a fresh WorkSwarm conversation; verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` (UFCF_0 $7,351.47M, Base WACC 6.61%, Base price $21.53) and Growth Provenance Check `[PASS]`. Reference snapshots regenerated 2026-11-14 with the unclamped growth rules. |
+| **Fresh-Run Case, Invocation & Verification** | Cases: NextEra Energy (`NEE`, 2026-11-14) and UGI Corporation (`UGI`, 2026-11-15); each invoked via the `utility-dcf-screener` skill in a fresh WorkSwarm conversation; verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` and Growth Provenance Check `[PASS]`. Reference snapshots: `data/nee_fy2025_run.json` (Base $21.53) and `data/ugi_snapshot.json` (Base $214.34); UGI report at `outputs/ugi_run/ugi_dcf_report.md`. |
 | **Peer Reuse or Self-Reproduction** | Self-reproduction (executed in a fresh conversation and clean output directory `outputs/nee_fresh_run/`). |
 | **GitHub Publication Date** | Not yet published — local repo prepared; push to a public GitHub repository pending (update this row after pushing). |
 | **Optional Hub / PR Status** | Hub submission / upstream PR not attempted; the public GitHub package route is in progress (repo not yet pushed). |
