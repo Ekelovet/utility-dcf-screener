@@ -6,7 +6,8 @@ Place this file at: final-project/scripts/dcf_workflow_script.py
 Extracts financial statements and US Treasury yields via yfinance (with offline fallback),
 computes Unlevered Free Cash Flow (UFCF_0 = OCF - |CapEx| + Interest * (1 - TaxRate)),
 derives bottom-up Bear/Base/Bull WACC and growth rates, runs a 5-year Unlevered DCF,
-and generates a source-linked Markdown valuation report.
+and generates a source-linked Markdown valuation report (with an optional
+self-contained HTML version via --html-out).
 """
 
 import argparse
@@ -766,11 +767,279 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         f.write("\n".join(lines) + "\n")
 
 
+def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: str,
+                      sensitivity: dict = None) -> None:
+    """Writes a self-contained HTML valuation report (same data, inline CSS only).
+
+    Mirrors the Markdown report's sections (UFCF derivation, scenario table, sensitivity
+    grid, observation, limitations, verification) without parsing Markdown text, so both
+    outputs always agree with the snapshot data. No external assets are referenced.
+    """
+    import html as _html
+
+    w = calc["weights"]
+    sc = calc["scenarios"]
+
+    def esc(v) -> str:
+        return _html.escape(str(v))
+
+    def pct(v: float) -> str:
+        return f"{v * 100:.2f}%"
+
+    def usd(v: float) -> str:
+        return f"${v:,.2f}"
+
+    # --- Section 1 bullets (mirror the Markdown writer's content) ---
+    growth_line = (
+        f"<li><strong>5-Year UFCF Growth Assumptions:</strong> Source = "
+        f"<code>{esc(_growth_label(snap.get('growth_source')))}</code> | "
+        f"Bear/Base/Bull = <code>{pct(snap['growth_5yr_bear'])} / {pct(snap['growth_5yr_base'])} / {pct(snap['growth_5yr_bull'])}</code> | "
+        f"Spread = <code>{esc(_spread_label(snap.get('spread_source')))}</code>"
+    )
+    prov_bits = []
+    if snap.get("earnings_g_raw") is not None:
+        prov_bits.append(f"raw yfinance earningsGrowth = {pct(float(snap['earnings_g_raw']))}")
+    if snap.get("market_growth_base_raw") is not None:
+        prov_bits.append(f"raw override input = {pct(float(snap['market_growth_base_raw']))}")
+    if snap.get("growth_spread_applied") is not None:
+        prov_bits.append(f"applied spread = {float(snap['growth_spread_applied']) * 100:.2f}pp")
+    if prov_bits:
+        growth_line += " | <span class='muted'>Provenance: " + esc("; ".join(prov_bits)) + "</span>"
+    pcts = snap.get("growth_percentiles")
+    if pcts:
+        growth_line += (
+            f" | Trailing rates (n={pcts['n']}, series=<code>{esc(pcts['series'])}</code>, "
+            f"raw/unclamped): P25 = <code>{pct(pcts['p25'])}</code> | median = <code>{pct(pcts['p50'])}</code> | "
+            f"P75 = <code>{pct(pcts['p75'])}</code>"
+        )
+    growth_line += "</li>"
+
+    flag_lines = []
+    for fl in (snap.get("growth_flags") or []):
+        flag_lines.append(f"<li class='warn'>⚠️ <code>{esc(fl)}</code></li>")
+
+    fallback_lines = []
+    if snap.get("growth_source") == "eia_aeo_market_growth_fallback":
+        fallback_lines.append(
+            f"<li class='warn'>⚠️ <strong>US EIA AEO fallback applied:</strong> yfinance analyst earnings "
+            f"growth was unavailable, so Base 5-yr growth uses the EIA AEO Reference-case "
+            f"electricity-demand anchor ({EIA_AEO_GROWTH_REFERENCE * 100:.1f}%, used raw/unclamped; band "
+            f"Low {EIA_AEO_GROWTH_LOW * 100:.1f}% – High {EIA_AEO_GROWTH_HIGH * 100:.1f}%). Refresh by "
+            f"fetching the current EIA AEO figure and passing <code>--market-growth-base <rate></code>.</li>"
+        )
+    if snap.get("spread_source") == "eia_aeo_band_default":
+        fallback_lines.append(
+            f"<li class='warn'>⚠️ <strong>US EIA AEO band spread applied (default):</strong> no "
+            f"<code>--growth-spread</code> override and no usable historical revenue-growth sigma "
+            f"(fewer than 3 usable years), so Bear/Bull use the US EIA AEO electricity-demand band "
+            f"(Low {EIA_AEO_GROWTH_LOW * 100:.1f}% – High {EIA_AEO_GROWTH_HIGH * 100:.1f}%/yr) half-width "
+            f"{EIA_AEO_BAND_HALF_WIDTH * 100:.2f}pp around Base. Pass "
+            f"<code>--growth-spread <rate></code> to override.</li>"
+        )
+    if snap.get("spread_source") == "fixed_default_150bp":
+        fallback_lines.append(
+            "<li class='warn'>⚠️ <strong>Fixed 1.50pp Bear/Bull spread (legacy snapshot):</strong> this "
+            "run preserved a legacy snapshot whose spread was a fixed 1.50pp default. Re-run live to "
+            "apply the current spread chain (explicit override → historical revenue sigma → EIA AEO band).</li>"
+        )
+    if float(snap.get("total_debt", 0.0)) <= 0:
+        fallback_lines.append(
+            "<li class='warn'>⚠️ <strong>Pre-tax cost of debt assumed 4.50%:</strong> Total Debt is "
+            "missing/zero, so Interest Expense / Total Debt is unavailable; <code>kd_pretax</code> uses "
+            "the fixed 4.50% default. Verify the balance-sheet data.</li>"
+        )
+
+    s1_items = [
+        f"<li><strong>Data Source Mode:</strong> <code>{esc(snap['source_mode'])}</code></li>",
+        f"<li><strong>Statement Basis:</strong> <code>{esc(snap.get('statement_basis', 'verified FY2025 snapshot'))}</code> "
+        f"| Fiscal Period <code>{esc(snap['fiscal_period'])}</code> | Retrieved <code>{esc(snap['retrieval_timestamp'])}</code></li>",
+        f"<li><strong>Saved Audit Snapshot:</strong> <code>{esc(snapshot_path)}</code> ({esc(snap['currency'])})</li>",
+        f"<li><strong>Unlevered Free Cash Flow (UFCF_0) Derivation:</strong> Operating Cash Flow "
+        f"(<code>{usd(snap['operating_cash_flow'])}M</code>) - CapEx (<code>{usd(snap['capex'])}M</code>) = "
+        f"Levered FCF (<code>{usd(snap['levered_fcf_0'])}M</code>) + After-Tax Interest Add-Back "
+        f"(<code>{usd(snap['after_tax_interest_addback'])}M</code>) = "
+        f"<strong>Baseline UFCF_0 = <code>{usd(snap['ufcf_0'])}M</code></strong></li>",
+        f"<li><strong>Balance Sheet & Capital Structure:</strong> Cash = <code>{usd(snap['cash'])}M</code> | "
+        f"Total Debt = <code>{usd(snap['total_debt'])}M</code> ({w['w_d'] * 100:.1f}% weight) | "
+        f"Market Cap = <code>{usd(snap['market_cap'])}M</code> ({w['w_e'] * 100:.1f}% weight) | "
+        f"Diluted Shares = <code>{snap['shares_outstanding']:,.2f}M</code></li>",
+        f"<li><strong>Institutional WACC Inputs:</strong> Beta = <code>{snap['beta']:.2f}</code> | "
+        f"NYU Stern Implied ERP = <code>{pct(snap['erp_damodaran'])}</code> | Pre-tax Cost of Debt = "
+        f"<code>{pct(w['kd_pretax'])}</code> | Effective Tax Rate = <code>{pct(snap['effective_tax_rate'])}</code></li>",
+        f"<li><strong>10-Year US Treasury (^TNX) Benchmarks:</strong> Current = <code>{pct(snap['tnx_current'])}</code> "
+        f"(Base) | 52W High = <code>{pct(snap['tnx_52w_high'])}</code> (Bear) | 52W Low = "
+        f"<code>{pct(snap['tnx_52w_low'])}</code> (Bull)</li>",
+        growth_line,
+    ]
+
+    # --- Section 2: scenario table ---
+    s2_rows = []
+    for name in ["Bear", "Base", "Bull"]:
+        r = sc[name]
+        cls = "up" if r["intrinsic_price"] >= snap["current_price"] else "down"
+        s2_rows.append(
+            f"<tr><td><strong>{name}</strong></td><td>{pct(r['wacc'])}</td><td>{pct(r['g_5yr'])}</td>"
+            f"<td>{pct(r['g_term'])}</td><td>{usd(r['enterprise_value'])}</td>"
+            f"<td class='{cls}'><strong>{usd(r['intrinsic_price'])}</strong></td>"
+            f"<td>{usd(snap['current_price'])}</td>"
+            f"<td class='{cls}'>{esc(r['verdict'])} ({r['upside_vs_market_pct']:+.2f}%)</td>"
+            f"<td>{usd(r['bank_target'])} ({esc(r['bank_label'])})</td>"
+            f"<td>{r['gap_vs_bank_pct']:+.2f}%</td></tr>"
+        )
+
+    # --- Section 3: sensitivity table ---
+    s3_html = ""
+    if sensitivity is not None:
+        g_labels = sensitivity["g_term_labels"]
+        header_cells = "".join(f"<th>g = {g * 100:.1f}%</th>" for g in g_labels)
+        rows = []
+        for i, row in enumerate(sensitivity["matrix"]):
+            pp = sensitivity["wacc_labels_pp"][i]
+            cells = []
+            for j, val in enumerate(row):
+                is_base = (i == sensitivity["base_wacc_idx"] and j == sensitivity["base_g_term_idx"])
+                if val is None:
+                    cells.append("<td class='nm'>N/M</td>")
+                elif is_base:
+                    cells.append(f"<td class='base'><strong>${val:.2f}</strong></td>")
+                else:
+                    cells.append(f"<td>${val:.2f}</td>")
+            rows.append(f"<tr><th>{pp:+.2f}pp</th>{''.join(cells)}</tr>")
+        s3_html = (
+            f"<p class='muted'>Fixed Inputs: Base-scenario 5-Yr UFCF Growth = "
+            f"<code>{sensitivity['base_g_5yr'] * 100:.2f}%</code>, UFCF_0 = <code>{usd(snap['ufcf_0'])}M</code>, "
+            f"Cash = <code>{usd(snap['cash'])}M</code>, Total Debt = <code>{usd(snap['total_debt'])}M</code>, "
+            f"Shares = <code>{snap['shares_outstanding']:,.2f}M</code>. Base WACC = "
+            f"<code>{sensitivity['base_wacc'] * 100:.2f}%</code>. Cells are DCF intrinsic prices ($); the "
+            f"Base (WACC, 2.00% g) cell is <strong>bolded</strong>. <span class='nm'>N/M</span> = invalid "
+            f"(WACC ≤ terminal g).</p>"
+            f"<table class='sens'><thead><tr><th>WACC (pp vs Base)</th>{header_cells}</tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>"
+        )
+
+    base = sc["Base"]
+    s4_html = (
+        f"<p><strong>Base Case Valuation vs. Market:</strong> Using true Unlevered Free Cash Flow "
+        f"(<code>UFCF_0 = {usd(snap['ufcf_0'])}M</code>), a derived Base WACC of "
+        f"<code>{pct(base['wacc'])}</code>, and 5-year growth of <code>{pct(base['g_5yr'])}</code>, "
+        f"{esc(snap['ticker'])}'s intrinsic share price is <strong>{usd(base['intrinsic_price'])}</strong> "
+        f"compared to the current market price of <strong>{usd(snap['current_price'])}</strong> "
+        f"({esc(base['verdict'])} by <code>{base['upside_vs_market_pct']:+.2f}%</code>).</p>"
+        f"<p><strong>Comparison with Wall Street Bank Targets:</strong> The Base Unlevered DCF value of "
+        f"<strong>{usd(base['intrinsic_price'])}</strong> is within <code>{base['gap_vs_bank_pct']:+.2f}%</code> "
+        f"of the Wall Street Bank Consensus Mean Target (<strong>{usd(base['bank_target'])}</strong>). "
+        f"Adding back after-tax interest (<code>{usd(snap['after_tax_interest_addback'])}M</code>) avoids "
+        f"double-counting debt service when Total Debt (<code>{usd(snap['total_debt'])}M</code>) is deducted "
+        f"in the Enterprise-to-Equity bridge.</p>"
+    )
+
+    s5_items = [
+        f"<li><strong>Terminal Value Sensitivity & Leverage:</strong> Because utilities carry substantial "
+        f"regulated debt (<code>Total Debt = {usd(snap['total_debt'])}M</code>), small shifts in the 10-Year "
+        f"US Treasury yield (^TNX) and WACC produce large percentage swings in Equity Value.</li>",
+        "<li><strong>CapEx Cycle Normalization:</strong> Utility capital expenditure schedules fluctuate across "
+        "regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles "
+        "and cannot guarantee future market performance.</li>",
+    ]
+    neg_scenarios = [n for n in ["Bear", "Base", "Bull"] if sc[n]["equity_negative"]]
+    if neg_scenarios:
+        s5_items.append(
+            f"<li><strong>Negative Equity Warning ({esc(', '.join(neg_scenarios))}):</strong> The DCF "
+            f"Enterprise Value (<code>{usd(sc[neg_scenarios[0]]['enterprise_value'])}M</code> in the "
+            f"{esc(neg_scenarios[0])} scenario) does not cover Total Debt "
+            f"(<code>{usd(snap['total_debt'])}M</code>), producing non-positive intrinsic equity values. "
+            f"This typically reflects an elevated utility CapEx cycle (operating cash flow < capital "
+            f"expenditure) and/or conservative growth assumptions. Re-run with "
+            f"<code>--normalize-window 3</code> to smooth multi-year CapEx, or review growth and "
+            f"cost-of-debt assumptions.</li>"
+        )
+
+    s6_html = (
+        f"<p>Run <code>python3 scripts/dcf_verification_script.py --snapshot {esc(snapshot_path)}</code> "
+        f"to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.</p>"
+    )
+
+    title = f"Baseline Unlevered DCF (UFCF) & Bank Benchmark Report: {esc(snap['company_name'])} ({esc(snap['ticker'])})"
+    css = """
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+           color: #1a1d21; margin: 0; background: #f4f6f8; line-height: 1.55; }
+    .page { max-width: 1020px; margin: 24px auto; background: #fff; padding: 36px 44px;
+            border: 1px solid #dde3e8; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+    h1 { font-size: 1.55rem; margin: 0 0 4px; color: #0b3d66; }
+    .subtitle { color: #5a6a78; font-size: .92rem; margin: 0 0 22px; }
+    h2 { font-size: 1.12rem; color: #0b3d66; border-bottom: 2px solid #d7e3ee; padding-bottom: 5px;
+         margin: 28px 0 12px; }
+    ul { margin: 8px 0; padding-left: 22px; }
+    li { margin: 5px 0; }
+    code { background: #eef2f6; border: 1px solid #dfe6ec; border-radius: 4px; padding: 0 5px;
+           font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; }
+    table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .9rem; }
+    th, td { border: 1px solid #d4dce3; padding: 7px 10px; text-align: right; }
+    th { background: #0b3d66; color: #fff; font-weight: 600; }
+    td:first-child, th:first-child { text-align: left; }
+    td.up { color: #116b2f; background: #e9f7ee; font-weight: 600; }
+    td.down { color: #9c2c1d; background: #fdeeec; font-weight: 600; }
+    td.base { background: #fff6d9; }
+    td.nm, .nm { color: #8a94a0; font-style: italic; }
+    .warn { color: #7a5b00; background: #fff7e0; border-left: 3px solid #e0a800;
+            padding: 4px 8px; border-radius: 3px; margin: 4px 0; }
+    .muted { color: #5a6a78; }
+    .sens th, .sens td { text-align: center; }
+    .sens th:first-child { text-align: left; }
+    @media print { body { background: #fff; } .page { box-shadow: none; border: none; margin: 0; } }
+    """
+    body = f"""
+<h1>{title}</h1>
+<p class="subtitle">Automated Utilities Unlevered DCF (UFCF) & Wall Street Bank Benchmark — generated by <code>utility-dcf-screener</code></p>
+
+<h2>1. Statement Extraction & Unlevered FCF (UFCF) Derivation</h2>
+<ul>
+  {''.join(s1_items)}
+</ul>
+{('<ul>' + ''.join(flag_lines) + '</ul>') if flag_lines else ''}
+{('<ul>' + ''.join(fallback_lines) + '</ul>') if fallback_lines else ''}
+
+<h2>2. Derived Scenario Assumptions & Unlevered DCF Output Table</h2>
+<table>
+  <thead><tr>
+    <th>Scenario</th><th>Derived WACC (%)</th><th>5-Yr UFCF Growth (%)</th><th>Terminal g (%)</th>
+    <th>Enterprise Value ($M)</th><th>DCF Intrinsic Price ($)</th><th>Current Price ($)</th>
+    <th>DCF Verdict</th><th>Wall Street Bank Target ($)</th><th>Gap vs. Bank (%)</th>
+  </tr></thead>
+  <tbody>{''.join(s2_rows)}</tbody>
+</table>
+
+<h2>3. Sensitivity Analysis (Intrinsic Price vs. WACC & Terminal Growth)</h2>
+{s3_html}
+
+<h2>4. Analytical Observation & Benchmark Comparison</h2>
+{s4_html}
+
+<h2>5. Model Limitations</h2>
+<ol>{''.join(s5_items)}</ol>
+
+<h2>6. Verification Status</h2>
+{s6_html}
+"""
+    html_doc = (
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+        f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        f"<title>{title}</title>"
+        f"<style>{css}</style></head><body><div class=\"page\">{body}</div></body></html>\n"
+    )
+    os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
+    with open(report_path, "w", encoding="utf-8") as f:
+        f.write(html_doc)
+
 def main():
     parser = argparse.ArgumentParser(description="Run automated Utilities Unlevered DCF workflow.")
     parser.add_argument("--ticker", required=True, help="Utility stock ticker (e.g., DUK, NEE)")
     parser.add_argument("--snapshot-out", required=True, help="Path to save extracted JSON snapshot")
     parser.add_argument("--report-out", required=True, help="Path to save Markdown valuation report")
+    parser.add_argument("--html-out", default="",
+                        help="Optional path to also save a self-contained HTML version of the valuation report")
     parser.add_argument("--offline", action="store_true", help="Use saved run snapshot without calling yfinance")
     parser.add_argument("--offline-snapshot", default="",
                         help="Path to a saved snapshot JSON file for offline mode (default: data/<ticker>_snapshot.json)")
@@ -802,8 +1071,11 @@ def main():
         json.dump(snap, f, indent=2)
 
     write_markdown_report(snap, calc, args.snapshot_out, args.report_out, sensitivity=sensitivity)
+    if args.html_out:
+        write_html_report(snap, calc, args.snapshot_out, args.html_out, sensitivity=sensitivity)
     base = calc["scenarios"]["Base"]
-    print(f"[SUCCESS] Ticker: {snap['ticker']} | Saved Snapshot: {args.snapshot_out} | Saved Report: {args.report_out}")
+    print(f"[SUCCESS] Ticker: {snap['ticker']} | Saved Snapshot: {args.snapshot_out} | Saved Report: {args.report_out}" +
+          (f" | Saved HTML: {args.html_out}" if args.html_out else ""))
     print(f"[SUMMARY] UFCF_0: ${snap['ufcf_0']:,.2f}M | Base WACC: {base['wacc']*100:.2f}% | Base EV: ${base['enterprise_value']:,.2f}M | Base Intrinsic Price: ${base['intrinsic_price']:.2f} | Bank Mean Target: ${base['bank_target']:.2f}")
     growth_flags = snap.get("growth_flags") or []
     if growth_flags:

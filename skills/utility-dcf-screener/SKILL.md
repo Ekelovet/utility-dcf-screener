@@ -12,6 +12,7 @@ For equity research and private equity analysts screening companies in the Utili
 - `TICKER`: Stock ticker of the target utility company (e.g., `DUK`, `NEE`).
 - `SNAPSHOT_OUT`: Output path for the dated financial statement JSON snapshot (e.g., `data/nee_snapshot.json`).
 - `REPORT_OUT`: Output path for the generated Markdown valuation report (e.g., `outputs/nee_fresh_run/nee_dcf_report.md`).
+- Optional `HTML_OUT`: Output path for a self-contained HTML version of the same report (e.g., `outputs/nee_fresh_run/nee_dcf_report.html`); add `--html-out <HTML_OUT>` to the workflow command or use `scripts/dcf_html_report.py --snapshot <SNAPSHOT_OUT> --html-out <HTML_OUT>` to render an already-saved snapshot without changing its stored metadata.
 - Optional `NORMALIZE_WINDOW`: average OCF/CapEx over the latest N fiscal years (default 1; 3 recommended for utilities).
 - Optional `MARKET_GROWTH_BASE`: decimal override for Base 5-yr growth (e.g., `0.013` for the EIA AEO electricity-demand anchor).
 - Optional `GROWTH_SPREAD`: decimal override for the Bear/Bull spread around Base growth (e.g., `0.0035` for the EIA AEO 0.9%–1.6% band).
@@ -26,7 +27,7 @@ For equity research and private equity analysts screening companies in the Utili
    ```bash
    python3 scripts/dcf_verification_script.py --snapshot <SNAPSHOT_OUT>
    ```
-3. **Inspect & Report:** Confirm that `[PASS] 0.00% discrepancy confirmed` appears in the tool output and that `<REPORT_OUT>` exists on disk. Verify the report contains the WACC × Terminal-Growth sensitivity table (Section 3) with the Base (WACC, 2.00% g) cell bolded.
+3. **Inspect & Report:** Confirm that `[PASS] 0.00% discrepancy confirmed` appears in the tool output and that `<REPORT_OUT>` exists on disk. Verify the report contains the WACC × Terminal-Growth sensitivity table (Section 3) with the Base (WACC, 2.00% g) cell bolded. When an `HTML_OUT` is requested, confirm `<HTML_OUT>` exists and opens in a browser (self-contained, inline CSS, no external assets).
 
 ## Failure Handling & Boundaries
 - Offline mode (`--offline`) loads the last saved run snapshot `data/<ticker>_snapshot.json` (e.g., `data/duk_snapshot.json`); pass `--offline-snapshot <path>` to load a specific saved snapshot. No company figures are hardcoded in source code; if the snapshot file is missing, halt and report the exact path to create/run.

@@ -24,17 +24,22 @@ final-project/
 ├── scripts/
 │   ├── dcf_workflow_script.py                       <-- Place dcf_workflow_script.py here
 │   ├── dcf_verification_script.py                         <-- Place dcf_verification_script.py here
+│   ├── dcf_html_report.py                        (Render a saved snapshot as a self-contained HTML report)
 │   └── yf_fetch.py                           (Live Yahoo Finance fetch helper)
 ├── skills/
 │   └── utility-dcf-screener/
 │       └── SKILL.md                          <-- Place SKILL.md here
 └── outputs/
     ├── duk_run/
-    │   └── duk_dcf_report.md                 (Auto-generated when you run DUK)
+    │   ├── duk_dcf_report.md                 (Auto-generated when you run DUK)
+    │   └── duk_dcf_report.html              (Self-contained HTML version, --html-out)
     ├── nee_fresh_run/
     │   └── nee_dcf_report.md                 (Auto-generated when you run NEE)
+    ├── nee_reference_run/
+    │   └── nee_dcf_report.html              (HTML version of the preserved FY2025 reference)
     └── ugi_run/
-        └── ugi_dcf_report.md                 (Fresh case UGI report: README Case 3)
+        ├── ugi_dcf_report.md                 (Fresh case UGI report: README Case 3)
+        └── ugi_dcf_report.html              (HTML version of the UGI fresh case)
 ```
 
 ---
@@ -189,6 +194,28 @@ Run all commands from the root of this repository (this repository root *is* the
    `dcf_verification_script.py --snapshot data/ugi_snapshot.json`
    (`[PASS] 0.00% discrepancy` + Growth Provenance `[PASS]`).
 
+8. **HTML Report Output (optional, self-contained):** add `--html-out <path>` to any
+   workflow run to also write a self-contained HTML version of the same report (inline
+   CSS, no external assets, print-friendly):
+   ```bash
+   python3 scripts/dcf_workflow_script.py \
+     --ticker UGI --normalize-window 3 \
+     --snapshot-out data/ugi_snapshot.json \
+     --report-out outputs/ugi_run/ugi_dcf_report.md \
+     --html-out outputs/ugi_run/ugi_dcf_report.html
+   ```
+   You can also render HTML from an already-saved snapshot without touching the stored
+   metadata (so the HTML matches the committed Markdown content) using the standalone
+   renderer:
+   ```bash
+   python3 scripts/dcf_html_report.py \
+     --snapshot data/ugi_snapshot.json \
+     --html-out outputs/ugi_run/ugi_dcf_report.html
+   ```
+   The HTML mirrors every Markdown section (UFCF derivation, scenario table, sensitivity
+   grid, observation, limitations, verification) because both writers draw on the same
+   computed data — no Markdown-to-HTML text parsing is involved.
+
 ---
 
 ## 5. Worked Examples & Expected Reference Outputs
@@ -248,6 +275,12 @@ Run all commands from the root of this repository (this repository root *is* the
 | `evidence/evidence_4_constraint_halt.png` | Invalid-input handling: corrupted input (low `^TNX`, zero `beta`) drives Base WACC ≤ 2.00% terminal g | Halts with `ValueError` exit 1 |
 
 The `.txt` transcripts behind each card are stored alongside for easy re-verification.
+
+**HTML presentation copies:** each committed Markdown report also has a self-contained HTML twin
+(`outputs/duk_run/duk_dcf_report.html`, `outputs/nee_reference_run/nee_dcf_report.html`,
+`outputs/ugi_run/ugi_dcf_report.html`), rendered from the same snapshots via `scripts/dcf_html_report.py`.
+They carry the identical figures as the README tables above (verified by the same `dcf_verification_script.py`
+passes) and are meant as the presentable format for the submission package.
 
 ---
 
