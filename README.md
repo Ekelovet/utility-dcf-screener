@@ -18,7 +18,6 @@ final-project/
 ├── data/
 │   ├── data_dictionary.md                    <-- Place data_dictionary.md here
 │   ├── duk_snapshot.json                     (Auto-generated when you run DUK)
-│   ├── nee_snapshot.json                     (Auto-generated when you run NEE)
 │   ├── nee_fy2025_run.json                   (Preserved FY2025 reference run: README Case 2)
 │   └── ugi_snapshot.json                     (Fresh case UGI: README Case 3)
 ├── scripts/
@@ -33,10 +32,10 @@ final-project/
     ├── duk_run/
     │   ├── duk_dcf_report.md                 (Auto-generated when you run DUK)
     │   └── duk_dcf_report.html              (Self-contained HTML version, --html-out)
-    ├── nee_fresh_run/
-    │   └── nee_dcf_report.md                 (Auto-generated when you run NEE)
     ├── nee_reference_run/
-    │   └── nee_dcf_report.html              (HTML version of the preserved FY2025 reference)
+    │   ├── nee_dcf_report.md                 (Markdown report of the preserved FY2025 reference)
+    │   ├── nee_dcf_report.html              (HTML version of the preserved FY2025 reference)
+    │   └── nee_fy2025_replay.json           (Offline replay snapshot used for the report)
     └── ugi_run/
         ├── ugi_dcf_report.md                 (Fresh case UGI report: README Case 3)
         └── ugi_dcf_report.html              (HTML version of the UGI fresh case)
@@ -109,21 +108,21 @@ Run all commands from the root of this repository (this repository root *is* the
    ```bash
    python3 scripts/dcf_workflow_script.py \
      --ticker NEE \
-     --snapshot-out data/nee_snapshot.json \
-     --report-out outputs/nee_fresh_run/nee_dcf_report.md
+     --snapshot-out data/nee_fy2025_live_run.json \
+     --report-out outputs/nee_fy2025_live_run/nee_dcf_report.md
    python3 scripts/dcf_verification_script.py \
-     --snapshot data/nee_snapshot.json
+     --snapshot data/nee_fy2025_live_run.json
    ```
    The Case 2 reference numbers below ($21.53, etc.) correspond to the verified live run of 2026-11-14 (3-yr normalized statements), preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
    ```bash
    python3 scripts/dcf_workflow_script.py \
      --ticker NEE --offline --offline-snapshot data/nee_fy2025_run.json \
-     --snapshot-out data/nee_fy2025_replay.json \
+     --snapshot-out outputs/nee_reference_run/nee_fy2025_replay.json \
      --report-out outputs/nee_reference_run/nee_dcf_report.md
    python3 scripts/dcf_verification_script.py \
-     --snapshot data/nee_fy2025_replay.json
+     --snapshot outputs/nee_reference_run/nee_fy2025_replay.json
    ```
-   Note: `data/nee_snapshot.json` holds the same reference snapshot (3-yr normalized, Base $21.53), so use `--offline-snapshot` whenever you need the exact README reference.
+   Note: `data/nee_fy2025_run.json` is the frozen reference snapshot (3-yr normalized, Base $21.53); use `--offline-snapshot` whenever you need the exact README reference.
 4. **Live-Data Run with CapEx Normalization (recommended for utilities):**
    `--normalize-window N` averages Operating Cash Flow and CapEx over the latest `N` fiscal years, smoothing utility grid-investment cycles that can distort a single fiscal year:
    ```bash
@@ -315,6 +314,6 @@ passes) and are meant as the presentable format for the submission package.
 | **Package Version** | `v1.0.0` |
 | **README Link to OpenJiuwen** | <https://github.com/openJiuwen-ai/jiuwenswarm> |
 | **Fresh-Run Case, Invocation & Verification** | Cases: NextEra Energy (`NEE`, 2026-11-14) and UGI Corporation (`UGI`, 2026-11-15); each invoked via the `utility-dcf-screener` skill in a fresh WorkSwarm conversation; verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` and Growth Provenance Check `[PASS]`. Reference snapshots: `data/nee_fy2025_run.json` (Base $21.53) and `data/ugi_snapshot.json` (Base $214.34); UGI report at `outputs/ugi_run/ugi_dcf_report.md`. |
-| **Peer Reuse or Self-Reproduction** | Self-reproduction (executed in a fresh conversation and clean output directory `outputs/nee_fresh_run/`). |
+| **Peer Reuse or Self-Reproduction** | Self-reproduction (executed in a fresh conversation; committed outputs under `outputs/duk_run/`, `outputs/nee_reference_run/`, and `outputs/ugi_run/`). |
 | **GitHub Publication Date** | Not yet published — local repo prepared; push to a public GitHub repository pending (update this row after pushing). |
 | **Optional Hub / PR Status** | Hub submission / upstream PR not attempted; the public GitHub package route is in progress (repo not yet pushed). |
