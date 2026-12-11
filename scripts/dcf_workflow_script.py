@@ -51,7 +51,7 @@ SEC_EDGAR_USER_AGENT = os.environ.get(
 _SEC_TICKER_CIK_CACHE: Optional[dict] = None
 
 # US EIA AEO (Annual Energy Outlook) electricity retail sales growth band — the documented
-# public scenario anchor used when company trailing percentiles are unavailable:
+# public scenario anchor used when company historical growth rates are unavailable:
 #   Reference case ~1.3%/yr, Low case 0.9%, High case 1.6%.
 # The band half-width (0.35pp) is the default Bear/Bull spread when there is no
 # --growth-spread override and no usable historical revenue sigma. These are reference
@@ -1571,6 +1571,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
     td.down { color: #9c2c1d; background: #fdeeec; font-weight: 600; }
     td.base { background: #fff6d9; }
     td.nm, .nm { color: #6c7682; font-style: italic; background: #f5f7f9; }
+    td.base.nm { background: #fff6d9; }
     .warn { color: #7a5b00; background: #fff7e0; border-left: 3px solid #e0a800;
             padding: 6px 10px; border-radius: 3px; margin: 6px 0; }
     .muted { color: #5a6a78; }
