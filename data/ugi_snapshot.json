@@ -2,17 +2,17 @@
   "ticker": "UGI",
   "company_name": "UGI Corporation",
   "source_mode": "live_yfinance_statements_and_TNX",
-  "retrieval_timestamp": "2026-12-11 08:00:42 UTC",
+  "retrieval_timestamp": "2026-12-11 08:16:53 UTC",
   "fiscal_period": "2026-09-30",
   "currency": "USD (in millions, except per-share data)",
   "normalization_years": 3,
   "statement_basis": "3/3 years averaged",
-  "growth_source": "trailing_earnings_growth_trimmed_avg",
-  "spread_source": "trailing_earnings_growth_trimmed_avg",
+  "growth_source": "trailing_revenue_growth_trimmed_avg",
+  "spread_source": "trailing_revenue_growth_trimmed_avg",
   "historical_growth_sigma": 0.1132,
   "historical_growth_series": {
-    "series": "earnings",
-    "statement_line": "Net Income",
+    "series": "revenue",
+    "statement_line": "Operating Revenue",
     "method": "trimmed_average",
     "expected_n": 5,
     "data_sources": [
@@ -20,7 +20,7 @@
       "sec_edgar_10k_xbrl"
     ],
     "sec_edgar_cik": "0000884614",
-    "sec_edgar_tag": "us-gaap:NetIncomeLoss",
+    "sec_edgar_tag": "us-gaap:Revenues",
     "sec_edgar_years_added": [
       "2022-09-30",
       "2021-09-30"
@@ -28,65 +28,66 @@
     "annual_values_m": [
       {
         "period": "2026-09-30",
-        "value_m": 692.0,
+        "value_m": 7256.0,
         "source": "yfinance"
       },
       {
         "period": "2025-09-30",
-        "value_m": 678.0,
+        "value_m": 7287.0,
         "source": "yfinance"
       },
       {
         "period": "2024-09-30",
-        "value_m": 269.0,
+        "value_m": 7210.0,
         "source": "yfinance"
       },
       {
         "period": "2023-09-30",
-        "value_m": -1502.0,
+        "value_m": 8928.0,
         "source": "yfinance"
       },
       {
         "period": "2022-09-30",
-        "value_m": 1073.0,
+        "value_m": 10106.0,
         "source": "sec_edgar_10k"
       },
       {
         "period": "2021-09-30",
-        "value_m": 1467.0,
+        "value_m": 7447.0,
         "source": "sec_edgar_10k"
       }
     ],
-    "skipped_periods": [
-      "2023-09-30->2024-09-30 (prior <= 0)",
-      "2022-09-30->2023-09-30 (current <= 0)"
-    ],
+    "skipped_periods": [],
     "rates_chronological": [
-      0.020648967551622377,
-      1.520446096654275,
-      -0.26857532379004767
+      -0.004254151228214598,
+      0.010679611650485477,
+      -0.1924283154121864,
+      -0.1165644171779141,
+      0.357056532832013
     ],
     "rate_periods": [
       "2025-09-30->2026-09-30",
       "2024-09-30->2025-09-30",
+      "2023-09-30->2024-09-30",
+      "2022-09-30->2023-09-30",
       "2021-09-30->2022-09-30"
     ],
     "rates_sorted": [
-      -0.26857532379004767,
-      0.020648967551622377,
-      1.520446096654275
+      -0.1924283154121864,
+      -0.1165644171779141,
+      -0.004254151228214598,
+      0.010679611650485477,
+      0.357056532832013
     ],
-    "n": 3,
-    "k": 2,
-    "bear": -0.12396317811921265,
-    "base": 0.42417324680528323,
-    "bull": 0.7705475321029487
+    "n": 5,
+    "k": 3,
+    "bear": -0.10441562793943837,
+    "base": 0.010897852132836672,
+    "bull": 0.12116066441809463
   },
   "growth_flags": [
-    "Sample-size advisory: only n=3 of 5 valid trailing 5-yr YoY earnings growth rates available; skipped: 2023-09-30->2024-09-30 (prior <= 0), 2022-09-30->2023-09-30 (current <= 0); applied trimmed-average split with k=2 (Bear=mean of bottom 2, Base=mean of all 3, Bull=mean of top 2) \u2014 no silent clamping",
-    "Base growth 42.42% is above the suggested 12% ceiling \u2014 aggressive historical average; review sustainability",
-    "Bear growth -12.40% is below the suggested -2% floor \u2014 deep-decline tail scenario",
-    "Bull growth 77.05% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
+    "Bear growth -10.44% is below the suggested -2% floor \u2014 deep-decline tail scenario",
+    "Bull growth 12.12% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
   ],
   "earnings_g_raw": null,
   "market_growth_base_raw": null,
@@ -113,9 +114,9 @@
   "tnx_52w_high": 0.0536,
   "tnx_52w_low": 0.0396,
   "erp_damodaran": 0.045,
-  "growth_5yr_bear": -0.124,
-  "growth_5yr_base": 0.4242,
-  "growth_5yr_bull": 0.7705,
+  "growth_5yr_bear": -0.1044,
+  "growth_5yr_base": 0.0109,
+  "growth_5yr_bull": 0.1212,
   "calculated_outputs": {
     "weights": {
       "w_e": 0.49182418637995856,
@@ -128,80 +129,80 @@
         "ke": 0.09765499999999999,
         "kd_after_tax": 0.05699713168116716,
         "wacc": 0.0769936546870206,
-        "g_5yr": -0.124,
+        "g_5yr": -0.1044,
         "g_term": 0.015,
-        "ufcf_year1": 634.7011007371007,
-        "ufcf_year5": 373.75385102271855,
-        "pv_ufcf_sum": 2033.6214442797402,
-        "tv_5": 6119.338514615506,
-        "pv_tv": 4223.171864295659,
-        "enterprise_value": 6256.793308575399,
-        "equity_value": -476.20669142460065,
-        "implied_equity": -476.20669142460065,
-        "equity_negative": true,
-        "is_nm": true,
-        "price_status": "N/M",
-        "raw_intrinsic_price": -2.2194569883696897,
-        "intrinsic_price": "N/M",
-        "reported_price": "N/M",
+        "ufcf_year1": 648.9021755937755,
+        "ufcf_year5": 417.47989912879456,
+        "pv_ufcf_sum": 2154.7833023707476,
+        "tv_5": 6835.249506663524,
+        "pv_tv": 4717.247351660188,
+        "enterprise_value": 6872.030654030936,
+        "equity_value": 139.0306540309357,
+        "implied_equity": 139.0306540309357,
+        "equity_negative": false,
+        "is_nm": false,
+        "price_status": "OK",
+        "raw_intrinsic_price": 0.6479803040218852,
+        "intrinsic_price": 0.6479803040218852,
+        "reported_price": 0.6479803040218852,
         "bank_target": 38.0,
         "bank_label": "Bank Low",
-        "upside_vs_market_pct": null,
-        "gap_vs_bank_pct": null,
-        "verdict": "N/M (EV < Debt)"
+        "upside_vs_market_pct": -98.00927709977915,
+        "gap_vs_bank_pct": -98.29478867362663,
+        "verdict": "Overvalued"
       },
       "Base": {
         "rf": 0.0493,
         "ke": 0.093355,
         "kd_after_tax": 0.05199713168116716,
         "wacc": 0.07233793161748658,
-        "g_5yr": 0.4242,
+        "g_5yr": 0.0109,
         "g_term": 0.02,
-        "ufcf_year1": 1031.8964699426697,
-        "ufcf_year5": 4245.41404652073,
-        "pv_ufcf_sum": 9186.144121607867,
-        "tv_5": 82737.7428496686,
-        "pv_tv": 58350.60004173886,
-        "enterprise_value": 67536.74416334672,
-        "equity_value": 60803.744163346724,
-        "implied_equity": 60803.744163346724,
+        "ufcf_year1": 732.4421720720719,
+        "ufcf_year5": 764.9025839756308,
+        "pv_ufcf_sum": 3045.6176861528224,
+        "tv_5": 14906.982594521776,
+        "pv_tv": 10513.11468313263,
+        "enterprise_value": 13558.732369285452,
+        "equity_value": 6825.732369285452,
+        "implied_equity": 6825.732369285452,
         "equity_negative": false,
         "is_nm": false,
         "price_status": "OK",
-        "raw_intrinsic_price": 283.3880693668285,
-        "intrinsic_price": 283.3880693668285,
-        "reported_price": 283.3880693668285,
+        "raw_intrinsic_price": 31.812697470569777,
+        "intrinsic_price": 31.812697470569777,
+        "reported_price": 31.812697470569777,
         "bank_target": 41.5,
         "bank_label": "Bank Mean",
-        "upside_vs_market_pct": 770.6238690225147,
-        "gap_vs_bank_pct": 582.862817751394,
-        "verdict": "Undervalued"
+        "upside_vs_market_pct": -2.2651383392633506,
+        "gap_vs_bank_pct": -23.34289766127765,
+        "verdict": "Overvalued"
       },
       "Bull": {
         "rf": 0.0396,
         "ke": 0.08365500000000001,
         "kd_after_tax": 0.04949713168116716,
         "wacc": 0.06629679747555088,
-        "g_5yr": 0.7705,
+        "g_5yr": 0.1212,
         "g_term": 0.025,
-        "ufcf_year1": 1282.806277231777,
-        "ufcf_year5": 12605.05661986292,
-        "pv_ufcf_sum": 21169.058712192553,
-        "tv_5": 312861.6218487325,
-        "pv_tv": 226966.50394329824,
-        "enterprise_value": 248135.5626554908,
-        "equity_value": 241402.5626554908,
-        "implied_equity": 241402.5626554908,
+        "ufcf_year1": 812.3594453726452,
+        "ufcf_year5": 1283.7503965760716,
+        "pv_ufcf_sum": 4222.253321573042,
+        "tv_5": 31863.104088628137,
+        "pv_tv": 23115.194816940246,
+        "enterprise_value": 27337.44813851329,
+        "equity_value": 20604.44813851329,
+        "implied_equity": 20604.44813851329,
         "equity_negative": false,
         "is_nm": false,
         "price_status": "OK",
-        "raw_intrinsic_price": 1125.1051577903188,
-        "intrinsic_price": 1125.1051577903188,
-        "reported_price": 1125.1051577903188,
+        "raw_intrinsic_price": 96.03117141365254,
+        "intrinsic_price": 96.03117141365254,
+        "reported_price": 96.03117141365254,
         "bank_target": 46.0,
         "bank_label": "Bank High",
-        "upside_vs_market_pct": 3356.5442635647278,
-        "gap_vs_bank_pct": 2345.880777805041,
+        "upside_vs_market_pct": 195.02664028771903,
+        "gap_vs_bank_pct": 108.76341611663598,
         "verdict": "Undervalued"
       }
     },
@@ -221,45 +222,45 @@
         0.03
       ],
       "base_wacc": 0.0723,
-      "base_g_5yr": 0.4242,
+      "base_g_5yr": 0.0109,
       "base_wacc_idx": 2,
       "base_g_term_idx": 2,
       "current_price": 32.55,
       "matrix": [
         [
-          295.09,
-          326.44,
-          365.2,
-          414.33,
-          478.67
+          34.05,
+          39.7,
+          46.68,
+          55.53,
+          67.12
         ],
         [
-          263.77,
-          289.17,
-          319.94,
-          357.97,
-          406.2
+          28.34,
+          32.92,
+          38.46,
+          45.31,
+          54.0
         ],
         [
-          237.52,
-          258.46,
-          283.39,
-          313.59,
-          350.92
+          23.55,
+          27.32,
+          31.81,
+          37.25,
+          43.98
         ],
         [
-          215.22,
-          232.72,
-          253.27,
-          277.74,
-          307.38
+          19.47,
+          22.62,
+          26.32,
+          30.73,
+          36.07
         ],
         [
-          196.05,
-          210.85,
-          228.02,
-          248.19,
-          272.22
+          15.95,
+          18.62,
+          21.71,
+          25.35,
+          29.68
         ]
       ]
     }

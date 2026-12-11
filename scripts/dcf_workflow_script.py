@@ -175,9 +175,14 @@ def _sec_edgar_get_json(url: str, timeout: int = 15) -> dict:
 
 
 def _fetch_sec_edgar_annual_series(ticker_symbol: str, series_name: str,
-                                   max_years: int = HISTORICAL_GROWTH_TARGET_N + 1) -> Optional[dict]:
+                                   max_years: int = HISTORICAL_GROWTH_TARGET_N + 1,
+                                   yf_by_year: Optional[dict] = None) -> Optional[dict]:
     """Fetch audited annual 10-K series from official SEC EDGAR XBRL Company Facts API
     to supplement yfinance when fewer than `max_years` (6) annual columns are returned.
+
+    When `yf_by_year` (`{fy: (period_iso, val_usd, src)}`) is supplied, prefers the XBRL
+    tag whose overlapping fiscal year matches yfinance's reported value (ensuring zero
+    definition jump at the backfill boundary).
 
     Returns {cik, tag, annual: [(end_date_iso, value_usd), ...]} sorted newest-first,
     or None if unavailable / non-U.S. filer / network offline. Never raises."""
@@ -200,19 +205,19 @@ def _fetch_sec_edgar_annual_series(ticker_symbol: str, series_name: str,
         facts_doc = _sec_edgar_get_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json")
         us_gaap = (facts_doc.get("facts") or {}).get("us-gaap") or {}
 
-        if series_name == "earnings":
-            candidate_tags = ("NetIncomeLoss", "ProfitLoss")
-        else:
+        if series_name == "revenue":
             candidate_tags = (
                 "RegulatedAndUnregulatedOperatingRevenue",
                 "Revenues",
                 "RevenueFromContractWithCustomerExcludingAssessedTax",
                 "SalesRevenueNet",
             )
+        else:
+            candidate_tags = ("NetIncomeLoss", "ProfitLoss")
 
         best_tag = None
         best_annual = None
-        best_latest_date = ""
+        best_score = None
 
         for tag in candidate_tags:
             if tag not in us_gaap:
@@ -247,16 +252,23 @@ def _fetch_sec_edgar_annual_series(ticker_symbol: str, series_name: str,
                 continue
             ordered = sorted(annual_by_end.items(), reverse=True)
             latest_date = ordered[0][0]
-            # For earnings, prefer NetIncomeLoss directly when it has recent 10-K data;
-            # for revenue, prefer whichever tag has the most recent fiscal end date.
-            if series_name == "earnings" and tag == "NetIncomeLoss" and len(ordered) >= 2:
-                best_tag = f"us-gaap:{tag}"
-                best_annual = [(d, v) for d, (_, v) in ordered[:max_years + 2]]
-                break
-            if latest_date > best_latest_date or (
-                latest_date == best_latest_date and len(ordered) > len(best_annual or [])
-            ):
-                best_latest_date = latest_date
+
+            # Score continuity with yfinance overlapping years (exact match within 0.5% preferred)
+            overlap_matches = 0
+            if yf_by_year:
+                for d_str, (_, sec_v) in ordered:
+                    try:
+                        fy = datetime.date.fromisoformat(d_str).year
+                    except ValueError:
+                        continue
+                    if fy in yf_by_year:
+                        yf_v = yf_by_year[fy][1]
+                        if yf_v != 0 and abs(sec_v - yf_v) / abs(yf_v) <= 0.005:
+                            overlap_matches += 1
+
+            score = (latest_date, overlap_matches, len(ordered))
+            if best_score is None or score > best_score:
+                best_score = score
                 best_tag = f"us-gaap:{tag}"
                 best_annual = [(d, v) for d, (_, v) in ordered[:max_years + 2]]
 
@@ -270,8 +282,9 @@ def _fetch_sec_edgar_annual_series(ticker_symbol: str, series_name: str,
 def _trailing_growth_trimmed_avg(inc, ticker_symbol: str = "",
                                  max_rates: int = HISTORICAL_GROWTH_TARGET_N):
     """Company-specific historical growth derivation from its own audited annual statements.
-    Prefers Net Income (earnings growth, the FCF proxy); falls back to Total Revenue /
-    Operating Revenue.
+    Prefers Revenue ('Total Revenue' / 'Operating Revenue', reflecting top-line utility
+    demand and rate-base expansion without one-off Net Income rebound spikes); falls back
+    to 'Net Income' if Revenue is unavailable.
 
     Collects the `max_rates + 1` (6) most recent consecutive fiscal years from yfinance
     financials, supplementing older years from official SEC EDGAR 10-K XBRL Company Facts
@@ -284,9 +297,9 @@ def _trailing_growth_trimmed_avg(inc, ticker_symbol: str = "",
         return None
     target_years = max_rates + 1
     candidates = (
-        ("Net Income", "earnings"),
         ("Total Revenue", "revenue"),
         ("Operating Revenue", "revenue"),
+        ("Net Income", "earnings"),
     )
     for row_name, series_name in candidates:
         if row_name not in inc.index:
@@ -317,7 +330,9 @@ def _trailing_growth_trimmed_avg(inc, ticker_symbol: str = "",
         sec_tag = None
         sec_years_added = []
         if len(by_year) < target_years and ticker_symbol:
-            sec_data = _fetch_sec_edgar_annual_series(ticker_symbol, series_name, max_years=target_years)
+            sec_data = _fetch_sec_edgar_annual_series(
+                ticker_symbol, series_name, max_years=target_years, yf_by_year=by_year
+            )
             if sec_data and sec_data.get("annual"):
                 for p_iso, v in sec_data["annual"]:
                     try:
@@ -415,8 +430,8 @@ def _growth_label(source: str) -> str:
         "analyst_earnings_growth_yfinance": "Analyst estimated earnings growth (yfinance, raw/unclamped)",
         "eia_aeo_market_growth_fallback": "US EIA AEO Reference-case electricity-demand anchor (~1.3%, unclamped)",
         "explicit_market_growth_override": "Explicit market-growth override (raw, unclamped)",
-        "trailing_earnings_growth_trimmed_avg": "Company historical earnings-growth trimmed average (Bear=bottom 3, Base=all 5, Bull=top 3)",
-        "trailing_revenue_growth_trimmed_avg": "Company historical revenue-growth trimmed average (fallback; Bear=bottom 3, Base=all 5, Bull=top 3)",
+        "trailing_revenue_growth_trimmed_avg": "Company historical revenue-growth trimmed average (Bear=bottom 3, Base=all 5, Bull=top 3)",
+        "trailing_earnings_growth_trimmed_avg": "Company historical earnings-growth trimmed average (fallback; Bear=bottom 3, Base=all 5, Bull=top 3)",
         "trailing_earnings_growth_median": "Company trailing 5-yr earnings-growth median (legacy snapshot)",
         "trailing_revenue_growth_median": "Company trailing 5-yr revenue-growth median (legacy fallback)",
         "analyst_consensus_yfinance": "Analyst consensus growth (yfinance)",
@@ -430,8 +445,8 @@ def _spread_label(source: str) -> str:
         return "Saved snapshot (source not recorded)"
     return {
         "historical_revenue_growth_sigma": "Historical revenue-growth volatility (5-yr, raw/unclamped)",
-        "trailing_earnings_growth_trimmed_avg": "Historical earnings-growth trimmed-average split (Bear=bottom k, Base=all n, Bull=top k)",
-        "trailing_revenue_growth_trimmed_avg": "Historical revenue-growth trimmed-average split (fallback; Bear=bottom k, Base=all n, Bull=top k)",
+        "trailing_revenue_growth_trimmed_avg": "Historical revenue-growth trimmed-average split (Bear=bottom k, Base=all n, Bull=top k)",
+        "trailing_earnings_growth_trimmed_avg": "Historical earnings-growth trimmed-average split (fallback; Bear=bottom k, Base=all n, Bull=top k)",
         "trailing_earnings_growth_percentiles": "Company trailing 5-yr earnings-growth percentiles (P25/P75, legacy)",
         "trailing_revenue_growth_percentiles": "Company trailing 5-yr revenue-growth percentiles (P25/P75, legacy fallback)",
         "explicit_spread_override": "Explicit spread override (raw, unclamped)",
