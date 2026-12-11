@@ -236,8 +236,10 @@ def verify_snapshot(snapshot_path: str, json_out: str = "") -> int:
     if isinstance(hist_series, dict) and hist_series.get("rates_sorted"):
         hist_n = len(hist_series.get("rates_chronological") or hist_series.get("rates_sorted"))
         if hist_n < 5:
+            skipped = hist_series.get("skipped_periods") or []
+            skip_txt = f" (skipped: {', '.join(skipped)})" if skipped else ""
             warn(True,
-                 f"Historical growth series has n={hist_n} (< 5 target YoY rates); "
+                 f"Historical growth series has n={hist_n} (< 5 target YoY rates){skip_txt}; "
                  f"trimmed-average split uses k={(hist_n + 1) // 2} (no silent clamping).")
 
     # =====================================================================
@@ -483,6 +485,12 @@ def check_growth_provenance(snap):
             else:
                 desc = f"Path A historical {series} trimmed average (n={n}, k={k}: mean(bottom {k}) / mean(all {n}) / mean(top {k}))"
             ok_all = cmp(desc, exp_bear, exp_base, exp_bull) and ok_all
+        sec_added = hist.get("sec_edgar_years_added") or []
+        if sec_added:
+            lines.append(
+                f"  - Historical series sources: {', '.join(hist.get('data_sources') or ['yfinance_financials', 'sec_edgar_10k_xbrl'])} "
+                f"(SEC EDGAR CIK {hist.get('sec_edgar_cik')}, {hist.get('sec_edgar_tag')}: backfilled {', '.join(sec_added)})"
+            )
     elif gs.startswith("trailing_") and pcts:
         spread = _expected_spread(snap)
         if ss in override_spread_sources and spread is not None:

@@ -2,7 +2,7 @@
   "ticker": "DUK",
   "company_name": "Duke Energy Corporation",
   "source_mode": "live_yfinance_statements_and_TNX",
-  "retrieval_timestamp": "2026-12-11 07:49:17 UTC",
+  "retrieval_timestamp": "2026-12-11 07:59:48 UTC",
   "fiscal_period": "2025-12-31",
   "currency": "USD (in millions, except per-share data)",
   "normalization_years": 3,
@@ -15,31 +15,80 @@
     "statement_line": "Net Income",
     "method": "trimmed_average",
     "expected_n": 5,
+    "data_sources": [
+      "yfinance_financials",
+      "sec_edgar_10k_xbrl"
+    ],
+    "sec_edgar_cik": "0001326160",
+    "sec_edgar_tag": "us-gaap:NetIncomeLoss",
+    "sec_edgar_years_added": [
+      "2021-12-31",
+      "2020-12-31"
+    ],
+    "annual_values_m": [
+      {
+        "period": "2025-12-31",
+        "value_m": 4968.0,
+        "source": "yfinance"
+      },
+      {
+        "period": "2024-12-31",
+        "value_m": 4524.0,
+        "source": "yfinance"
+      },
+      {
+        "period": "2023-12-31",
+        "value_m": 2841.0,
+        "source": "yfinance"
+      },
+      {
+        "period": "2022-12-31",
+        "value_m": 2550.0,
+        "source": "yfinance"
+      },
+      {
+        "period": "2021-12-31",
+        "value_m": 3908.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2020-12-31",
+        "value_m": 1377.0,
+        "source": "sec_edgar_10k"
+      }
+    ],
+    "skipped_periods": [],
     "rates_chronological": [
       0.09814323607427067,
       0.5923970432946146,
-      0.11411764705882343
+      0.11411764705882343,
+      -0.3474923234390993,
+      1.8380537400145243
     ],
     "rate_periods": [
       "2024-12-31->2025-12-31",
       "2023-12-31->2024-12-31",
-      "2022-12-31->2023-12-31"
+      "2022-12-31->2023-12-31",
+      "2021-12-31->2022-12-31",
+      "2020-12-31->2021-12-31"
     ],
     "rates_sorted": [
+      -0.3474923234390993,
       0.09814323607427067,
       0.11411764705882343,
-      0.5923970432946146
+      0.5923970432946146,
+      1.8380537400145243
     ],
-    "n": 3,
-    "k": 2,
-    "bear": 0.10613044156654705,
-    "base": 0.2682193088092362,
-    "bull": 0.35325734517671903
+    "n": 5,
+    "k": 3,
+    "bear": -0.0450771467686684,
+    "base": 0.45904386860062674,
+    "bull": 0.8481894767893209
   },
   "growth_flags": [
-    "Sample-size advisory: only n=3 of 5 valid historical YoY earnings growth rates available; applied trimmed-average split with k=2 (Bear=mean of bottom 2, Base=mean of all 3, Bull=mean of top 2) \u2014 no silent clamping",
-    "Base growth 26.82% is above the suggested 12% ceiling \u2014 aggressive historical average; review sustainability",
-    "Bull growth 35.33% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
+    "Base growth 45.90% is above the suggested 12% ceiling \u2014 aggressive historical average; review sustainability",
+    "Bear growth -4.51% is below the suggested -2% floor \u2014 deep-decline tail scenario",
+    "Bull growth 84.82% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
   ],
   "earnings_g_raw": 0.1,
   "market_growth_base_raw": null,
@@ -66,9 +115,9 @@
   "tnx_52w_high": 0.0536,
   "tnx_52w_low": 0.0396,
   "erp_damodaran": 0.045,
-  "growth_5yr_bear": 0.1061,
-  "growth_5yr_base": 0.2682,
-  "growth_5yr_bull": 0.3533,
+  "growth_5yr_bear": -0.0451,
+  "growth_5yr_base": 0.459,
+  "growth_5yr_bull": 0.8482,
   "calculated_outputs": {
     "weights": {
       "w_e": 0.525541617929764,
@@ -81,20 +130,20 @@
         "ke": 0.06692000000000001,
         "kd_after_tax": 0.04049677802869048,
         "wacc": 0.05438328085440977,
-        "g_5yr": 0.1061,
+        "g_5yr": -0.0451,
         "g_term": 0.015,
-        "ufcf_year1": 1955.8318909663856,
-        "ufcf_year5": 2927.582163840918,
-        "pv_ufcf_sum": 10230.340332302083,
-        "tv_5": 75450.69460524163,
-        "pv_tv": 57898.95006848351,
-        "enterprise_value": 68129.2904007856,
-        "equity_value": -22494.709599214402,
-        "implied_equity": -22494.709599214402,
+        "ufcf_year1": 1688.4765144957973,
+        "ufcf_year5": 1403.8690437196922,
+        "pv_ufcf_sum": 6631.958009440408,
+        "tv_5": 36181.01510240068,
+        "pv_tv": 27764.393658682286,
+        "enterprise_value": 34396.35166812269,
+        "equity_value": -56227.64833187731,
+        "implied_equity": -56227.64833187731,
         "equity_negative": true,
         "is_nm": true,
         "price_status": "N/M",
-        "raw_intrinsic_price": -28.850097599382337,
+        "raw_intrinsic_price": -72.1135400749988,
         "intrinsic_price": "N/M",
         "reported_price": "N/M",
         "bank_target": 121.0,
@@ -108,53 +157,53 @@
         "ke": 0.06262,
         "kd_after_tax": 0.03549677802869048,
         "wacc": 0.04975115998696061,
-        "g_5yr": 0.2682,
+        "g_5yr": 0.459,
         "g_term": 0.02,
-        "ufcf_year1": 2242.460902380951,
-        "ufcf_year5": 5800.639494218373,
-        "pv_ufcf_sum": 16151.530436843674,
-        "tv_5": 198871.31415030212,
-        "pv_tv": 156005.65007389683,
-        "enterprise_value": 172157.1805107405,
-        "equity_value": 81533.1805107405,
-        "implied_equity": 81533.1805107405,
+        "ufcf_year1": 2579.837925070027,
+        "ufcf_year5": 11689.975216040923,
+        "pv_ufcf_sum": 26388.77429876564,
+        "tv_5": 400783.5232504452,
+        "pv_tv": 314396.7462111602,
+        "enterprise_value": 340785.52050992585,
+        "equity_value": 250161.52050992585,
+        "implied_equity": 250161.52050992585,
         "equity_negative": false,
         "is_nm": false,
         "price_status": "OK",
-        "raw_intrinsic_price": 104.5685966715067,
-        "intrinsic_price": 104.5685966715067,
-        "reported_price": 104.5685966715067,
+        "raw_intrinsic_price": 320.839184453099,
+        "intrinsic_price": 320.839184453099,
+        "reported_price": 320.839184453099,
         "bank_target": 135.03,
         "bank_label": "Bank Mean",
-        "upside_vs_market_pct": -18.995587054375484,
-        "gap_vs_bank_pct": -22.558989356804638,
-        "verdict": "Overvalued"
+        "upside_vs_market_pct": 148.53914668301104,
+        "gap_vs_bank_pct": 137.60585384958824,
+        "verdict": "Undervalued"
       },
       "Bull": {
         "rf": 0.0396,
         "ke": 0.05292,
         "kd_after_tax": 0.03299677802869048,
         "wacc": 0.04346726033786631,
-        "g_5yr": 0.3533,
+        "g_5yr": 0.8482,
         "g_term": 0.025,
-        "ufcf_year1": 2392.936712815125,
-        "ufcf_year5": 8026.154954150331,
-        "pv_ufcf_sum": 20615.398815967797,
-        "tv_5": 445480.7414576474,
-        "pv_tv": 360109.6815393719,
-        "enterprise_value": 380725.0803553397,
-        "equity_value": 290101.0803553397,
-        "implied_equity": 290101.0803553397,
+        "ufcf_year1": 3268.030468207281,
+        "ufcf_year5": 38131.330614135826,
+        "pv_ufcf_sum": 66731.13938404244,
+        "tv_5": 2116427.2969796136,
+        "pv_tv": 1710839.3000845823,
+        "enterprise_value": 1777570.4394686248,
+        "equity_value": 1686946.4394686248,
+        "implied_equity": 1686946.4394686248,
         "equity_negative": false,
         "is_nm": false,
         "price_status": "OK",
-        "raw_intrinsic_price": 372.0627930324604,
-        "intrinsic_price": 372.0627930324604,
-        "reported_price": 372.0627930324604,
+        "raw_intrinsic_price": 2163.5562445891737,
+        "intrinsic_price": 2163.5562445891737,
+        "reported_price": 2163.5562445891737,
         "bank_target": 145.0,
         "bank_label": "Bank High",
-        "upside_vs_market_pct": 188.21968629054177,
-        "gap_vs_bank_pct": 156.5950296775589,
+        "upside_vs_market_pct": 1576.0060768372248,
+        "gap_vs_bank_pct": 1392.1077548890853,
         "verdict": "Undervalued"
       }
     },
@@ -174,45 +223,45 @@
         0.03
       ],
       "base_wacc": 0.0498,
-      "base_g_5yr": 0.2682,
+      "base_g_5yr": 0.459,
       "base_wacc_idx": 2,
       "base_g_term_idx": 2,
       "current_price": 129.09,
       "matrix": [
         [
-          113.0,
-          156.22,
-          221.33,
-          330.56,
-          551.83
+          337.66,
+          424.76,
+          555.96,
+          776.11,
+          1222.03
         ],
         [
-          78.54,
-          108.73,
-          151.13,
-          215.0,
-          322.16
+          268.29,
+          329.15,
+          414.6,
+          543.31,
+          759.27
         ],
         [
-          52.77,
-          74.94,
-          104.57,
-          146.17,
-          208.82
+          216.44,
+          261.13,
+          320.84,
+          404.67,
+          530.95
         ],
         [
-          32.78,
-          49.67,
-          71.43,
-          100.5,
-          141.31
+          176.25,
+          210.29,
+          254.14,
+          312.72,
+          394.98
         ],
         [
-          16.83,
-          30.07,
-          46.65,
-          68.0,
-          96.53
+          144.18,
+          170.88,
+          204.29,
+          247.31,
+          304.8
         ]
       ]
     }

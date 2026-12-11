@@ -40,6 +40,16 @@ SUGGESTED_GROWTH_BULL_MAX = 0.12   # above: aggressive tail scenario
 # Target number of historical YoY growth rates used for the trimmed-average split.
 HISTORICAL_GROWTH_TARGET_N = 5
 
+# Official SEC EDGAR XBRL Company Facts supplement (used when yfinance returns fewer
+# than 6 annual fiscal periods, so U.S. filers obtain a full 5-rate trailing YoY series
+# from audited 10-K filings). SEC fair-access policy requires a descriptive User-Agent
+# with contact email; overridable via the SEC_EDGAR_USER_AGENT environment variable.
+SEC_EDGAR_USER_AGENT = os.environ.get(
+    "SEC_EDGAR_USER_AGENT",
+    "UtilityDCFScreener/1.0 (ieda4000h@ust.hk)",
+)
+_SEC_TICKER_CIK_CACHE: Optional[dict] = None
+
 # US EIA AEO (Annual Energy Outlook) electricity retail sales growth band — the documented
 # public scenario anchor used when company trailing percentiles are unavailable:
 #   Reference case ~1.3%/yr, Low case 0.9%, High case 1.6%.
@@ -150,15 +160,129 @@ def compute_trimmed_growth_scenarios(rates: list) -> Optional[dict]:
     }
 
 
-def _trailing_growth_trimmed_avg(inc, max_rates: int = HISTORICAL_GROWTH_TARGET_N):
-    """Company-specific historical growth derivation from its own income statement.
+def _sec_edgar_get_json(url: str, timeout: int = 15) -> dict:
+    """Fetch a JSON payload from SEC EDGAR using the required descriptive User-Agent."""
+    import urllib.request
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": SEC_EDGAR_USER_AGENT,
+            "Accept-Encoding": "identity",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _fetch_sec_edgar_annual_series(ticker_symbol: str, series_name: str,
+                                   max_years: int = HISTORICAL_GROWTH_TARGET_N + 1) -> Optional[dict]:
+    """Fetch audited annual 10-K series from official SEC EDGAR XBRL Company Facts API
+    to supplement yfinance when fewer than `max_years` (6) annual columns are returned.
+
+    Returns {cik, tag, annual: [(end_date_iso, value_usd), ...]} sorted newest-first,
+    or None if unavailable / non-U.S. filer / network offline. Never raises."""
+    global _SEC_TICKER_CIK_CACHE
+    if not ticker_symbol:
+        return None
+    sym = ticker_symbol.upper().strip()
+    try:
+        if _SEC_TICKER_CIK_CACHE is None:
+            raw_tickers = _sec_edgar_get_json("https://www.sec.gov/files/company_tickers.json")
+            _SEC_TICKER_CIK_CACHE = {
+                str(v.get("ticker", "")).upper(): str(v["cik_str"]).zfill(10)
+                for v in raw_tickers.values()
+                if "ticker" in v and "cik_str" in v
+            }
+        cik = _SEC_TICKER_CIK_CACHE.get(sym)
+        if not cik:
+            return None
+
+        facts_doc = _sec_edgar_get_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json")
+        us_gaap = (facts_doc.get("facts") or {}).get("us-gaap") or {}
+
+        if series_name == "earnings":
+            candidate_tags = ("NetIncomeLoss", "ProfitLoss")
+        else:
+            candidate_tags = (
+                "RegulatedAndUnregulatedOperatingRevenue",
+                "Revenues",
+                "RevenueFromContractWithCustomerExcludingAssessedTax",
+                "SalesRevenueNet",
+            )
+
+        best_tag = None
+        best_annual = None
+        best_latest_date = ""
+
+        for tag in candidate_tags:
+            if tag not in us_gaap:
+                continue
+            units = (us_gaap[tag].get("units") or {}).get("USD") or []
+            annual_by_end = {}
+            for item in units:
+                if item.get("form") not in ("10-K", "10-K/A"):
+                    continue
+                s_str, e_str = item.get("start"), item.get("end")
+                val = item.get("val")
+                if not s_str or not e_str or val is None:
+                    continue
+                try:
+                    d_start = datetime.date.fromisoformat(s_str)
+                    d_end = datetime.date.fromisoformat(e_str)
+                    f_val = float(val)
+                except (TypeError, ValueError):
+                    continue
+                if f_val != f_val:
+                    continue
+                # Full-year 10-K duration (~340-385 days excludes Q1/Q2/Q3 & 6M/9M YTD rows)
+                days = (d_end - d_start).days
+                if not (340 <= days <= 385):
+                    continue
+                filed = str(item.get("filed", ""))
+                # Keep the most recently filed figure for each fiscal year-end (captures restatements)
+                if e_str not in annual_by_end or filed >= annual_by_end[e_str][0]:
+                    annual_by_end[e_str] = (filed, f_val)
+
+            if not annual_by_end:
+                continue
+            ordered = sorted(annual_by_end.items(), reverse=True)
+            latest_date = ordered[0][0]
+            # For earnings, prefer NetIncomeLoss directly when it has recent 10-K data;
+            # for revenue, prefer whichever tag has the most recent fiscal end date.
+            if series_name == "earnings" and tag == "NetIncomeLoss" and len(ordered) >= 2:
+                best_tag = f"us-gaap:{tag}"
+                best_annual = [(d, v) for d, (_, v) in ordered[:max_years + 2]]
+                break
+            if latest_date > best_latest_date or (
+                latest_date == best_latest_date and len(ordered) > len(best_annual or [])
+            ):
+                best_latest_date = latest_date
+                best_tag = f"us-gaap:{tag}"
+                best_annual = [(d, v) for d, (_, v) in ordered[:max_years + 2]]
+
+        if not best_annual:
+            return None
+        return {"cik": cik, "tag": best_tag, "annual": best_annual}
+    except Exception:
+        return None
+
+
+def _trailing_growth_trimmed_avg(inc, ticker_symbol: str = "",
+                                 max_rates: int = HISTORICAL_GROWTH_TARGET_N):
+    """Company-specific historical growth derivation from its own audited annual statements.
     Prefers Net Income (earnings growth, the FCF proxy); falls back to Total Revenue /
-    Operating Revenue. Collects up to `max_rates` (5) most recent valid YoY growth rates
-    and computes Bear/Base/Bull via `compute_trimmed_growth_scenarios`.
-    Returns a dict including the raw historical series for snapshot provenance, or None
-    if fewer than 2 usable YoY rates exist."""
+    Operating Revenue.
+
+    Collects the `max_rates + 1` (6) most recent consecutive fiscal years from yfinance
+    financials, supplementing older years from official SEC EDGAR 10-K XBRL Company Facts
+    when yfinance returns fewer than 6 annual periods. Computes strict consecutive 1-year
+    forward YoY rates (newer / older - 1) without bridging across loss/missing years,
+    then computes Bear/Base/Bull via `compute_trimmed_growth_scenarios`.
+    Returns a dict including full provenance for the JSON snapshot, or None if fewer than
+    2 usable YoY rates exist."""
     if inc is None or inc.empty:
         return None
+    target_years = max_rates + 1
     candidates = (
         ("Net Income", "earnings"),
         ("Total Revenue", "revenue"),
@@ -167,30 +291,76 @@ def _trailing_growth_trimmed_avg(inc, max_rates: int = HISTORICAL_GROWTH_TARGET_
     for row_name, series_name in candidates:
         if row_name not in inc.index:
             continue
-        vals = []
-        periods = []
+
+        # 1. Extract all non-NaN annual figures from yfinance (preserving negative/loss
+        #    years in calendar order so we never bridge a loss year as a 1-year YoY jump).
+        by_year = {}  # fiscal_year_int -> (period_iso, value_usd, source_tag)
         for col in list(inc.columns):
             try:
                 v = float(inc.loc[row_name, col])
             except (KeyError, TypeError, ValueError):
                 continue
-            if v == v and v > 0:
-                vals.append(v)
-                periods.append(str(col)[:10])
-            if len(vals) >= max_rates + 1:
-                break
-        if len(vals) < 3:
+            if v != v:
+                continue
+            p_iso = str(col)[:10]
+            try:
+                fy = datetime.date.fromisoformat(p_iso).year
+            except ValueError:
+                continue
+            if fy not in by_year:
+                by_year[fy] = (p_iso, v, "yfinance")
+
+        # 2. If yfinance returned fewer than target_years (6) fiscal years, supplement older
+        #    years from official SEC EDGAR 10-K XBRL filings (labeled explicitly in provenance).
+        data_sources = ["yfinance_financials"]
+        sec_cik = None
+        sec_tag = None
+        sec_years_added = []
+        if len(by_year) < target_years and ticker_symbol:
+            sec_data = _fetch_sec_edgar_annual_series(ticker_symbol, series_name, max_years=target_years)
+            if sec_data and sec_data.get("annual"):
+                for p_iso, v in sec_data["annual"]:
+                    try:
+                        fy = datetime.date.fromisoformat(p_iso).year
+                    except ValueError:
+                        continue
+                    if fy not in by_year and len(by_year) < target_years:
+                        by_year[fy] = (p_iso, v, "sec_edgar_10k")
+                        sec_years_added.append(p_iso)
+                if sec_years_added:
+                    data_sources.append("sec_edgar_10k_xbrl")
+                    sec_cik = sec_data["cik"]
+                    sec_tag = sec_data["tag"]
+
+        # Sort newest-first and keep strictly the most recent target_years (6) fiscal years
+        ordered_annual = [by_year[fy] for fy in sorted(by_year.keys(), reverse=True)][:target_years]
+        if len(ordered_annual) < 3:
             continue
-        # Columns are newest-first; forward YoY from vals[i] (older) to vals[i-1] (newer)
-        # is newer/older - 1. Reversing would flip the sign of a growing company's rates.
+
+        # 3. Compute strict consecutive 1-year forward YoY rates (newer / older - 1).
+        #    Skip any pair touching a non-positive year or non-consecutive gap; never bridge.
         rates = []
         rate_periods = []
-        for i in range(1, len(vals)):
-            if vals[i] > 0:
-                r = vals[i - 1] / vals[i] - 1.0
-                if r == r:
-                    rates.append(float(r))
-                    rate_periods.append(f"{periods[i]}->{periods[i - 1]}")
+        skipped_periods = []
+        for i in range(1, len(ordered_annual)):
+            p_new, v_new, _ = ordered_annual[i - 1]
+            p_old, v_old, _ = ordered_annual[i]
+            try:
+                gap_days = (datetime.date.fromisoformat(p_new) - datetime.date.fromisoformat(p_old)).days
+            except ValueError:
+                gap_days = 365
+            if not (330 <= gap_days <= 400):
+                skipped_periods.append(f"{p_old}->{p_new} (non-consecutive {gap_days}d gap)")
+                continue
+            if v_old <= 0 or v_new <= 0:
+                reason = "prior <= 0" if v_old <= 0 else "current <= 0"
+                skipped_periods.append(f"{p_old}->{p_new} ({reason})")
+                continue
+            r = v_new / v_old - 1.0
+            if r == r:
+                rates.append(float(r))
+                rate_periods.append(f"{p_old}->{p_new}")
+
         rates = rates[:max_rates]
         rate_periods = rate_periods[:max_rates]
         trimmed = compute_trimmed_growth_scenarios(rates)
@@ -201,6 +371,15 @@ def _trailing_growth_trimmed_avg(inc, max_rates: int = HISTORICAL_GROWTH_TARGET_
             "statement_line": row_name,
             "method": "trimmed_average",
             "expected_n": max_rates,
+            "data_sources": data_sources,
+            "sec_edgar_cik": sec_cik,
+            "sec_edgar_tag": sec_tag,
+            "sec_edgar_years_added": sec_years_added,
+            "annual_values_m": [
+                {"period": p, "value_m": round(v / 1e6, 2), "source": src}
+                for p, v, src in ordered_annual
+            ],
+            "skipped_periods": skipped_periods,
             "rates_chronological": rates,
             "rate_periods": rate_periods,
             **trimmed,
@@ -403,7 +582,7 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 #          half-width 0.35pp).
                 #     No Bear floor / Bull cap: bear = base - spread, bull = base + spread.
                 hist_sigma = _historical_growth_sigma(inc)
-                hist_growth = _trailing_growth_trimmed_avg(inc)
+                hist_growth = _trailing_growth_trimmed_avg(inc, ticker_symbol=ticker_symbol)
                 growth_flags = []
                 spread = None
                 if market_growth_base is not None or hist_growth is None:
@@ -446,11 +625,14 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                     if hist_growth["n"] < HISTORICAL_GROWTH_TARGET_N:
                         k = hist_growth["k"]
                         n = hist_growth["n"]
+                        skip_list = hist_growth.get("skipped_periods") or []
+                        skip_note = f"; skipped: {', '.join(skip_list)}" if skip_list else ""
                         growth_flags.append(
                             f"Sample-size advisory: only n={n} of {HISTORICAL_GROWTH_TARGET_N} "
-                            f"valid historical YoY {hist_growth['series']} growth rates available; "
-                            f"applied trimmed-average split with k={k} (Bear=mean of bottom {k}, "
-                            f"Base=mean of all {n}, Bull=mean of top {k}) — no silent clamping"
+                            f"valid trailing 5-yr YoY {hist_growth['series']} growth rates available"
+                            f"{skip_note}; applied trimmed-average split with k={k} "
+                            f"(Bear=mean of bottom {k}, Base=mean of all {n}, Bull=mean of top {k}) "
+                            "— no silent clamping"
                         )
                     growth_flags += _growth_advisory_flags(bear_g, base_g, bull_g)
 
@@ -890,7 +1072,8 @@ def _nm_advisory_details(snap: dict, sc: dict) -> Optional[dict]:
 
 
 def _hist_growth_provenance_text(snap: dict) -> str:
-    """Plain-text summary of the saved historical growth series (trimmed average or legacy)."""
+    """Plain-text summary of the saved historical growth series (trimmed average or legacy),
+    explicitly labeling any SEC EDGAR 10-K XBRL supplement and skipped loss-year periods."""
     hist = snap.get("historical_growth_series")
     if hist and hist.get("rates_sorted"):
         sorted_str = ", ".join(f"{float(r)*100:.2f}%" for r in hist["rates_sorted"])
@@ -911,10 +1094,20 @@ def _hist_growth_provenance_text(snap: dict) -> str:
                 f"Base = mean(all {n}) = {float(hist['base'])*100:.2f}% | "
                 f"Bull = mean(top {k}) = {float(hist['bull'])*100:.2f}%"
             )
-        return (
+        text = (
             f"Historical YoY rates ({sample_desc}, series={series}, sorted ascending, raw/unclamped): "
             f"[{sorted_str}] | {formula_desc}"
         )
+        sec_added = hist.get("sec_edgar_years_added") or []
+        if sec_added:
+            text += (
+                f" | SEC EDGAR 10-K supplement (CIK {hist.get('sec_edgar_cik')}, "
+                f"{hist.get('sec_edgar_tag')}): backfilled {', '.join(sec_added)}"
+            )
+        skipped = hist.get("skipped_periods") or []
+        if skipped:
+            text += f" | Skipped non-positive/non-consecutive transitions: {', '.join(skipped)}"
+        return text
     pcts = snap.get("growth_percentiles")
     if pcts:
         return (
