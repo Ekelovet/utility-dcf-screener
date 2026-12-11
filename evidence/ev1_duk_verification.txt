@@ -1,16 +1,18 @@
 ===== EVIDENCE 1: DUK canonical snapshot verification =====
 === INDEPENDENT UNLEVERED DCF (UFCF) VERIFICATION CHECK ===
-Target Ticker:        DUK (2025-12-31)
-Recomputed UFCF_0:    $1,768.22M vs Reported: $1,768.22M (Diff: $0.0000M)
-Recomputed Base WACC: 5.1195% vs Reported: 5.1195% (Diff: 0.000000)
-Recomputed Base EV:   $87,874.01M vs Reported: $87,874.01M (Diff: $0.0000M)
-Recomputed Price:     $-3.5269 vs Reported: $-3.5269 (Diff: $0.000000)
+Target Ticker:          DUK (2025-12-31)
+Recomputed UFCF_0:      $1,768.22M vs Reported: $1,768.22M (Diff: $0.0000M)
+Recomputed Base WACC:   4.9751% vs Reported: 4.9751% (Diff: 0.000000)
+Recomputed Base EV:     $75,324.03M vs Reported: $75,324.03M (Diff: $0.0000M)
+Recomputed Base Equity: -$15,299.97M vs Reported: -$15,299.97M (Diff: $0.0000M)
+Recomputed Base Price:  N/M (Equity <= 0) vs Reported: N/M (Diff: Exact (N/M))
+Scenario N/M Check:     Reported [Bear=N/M, Base=N/M, Bull=OK] vs Recomputed [Bear=N/M, Base=N/M, Bull=OK] -> [PASS]
 
 === GROWTH PROVENANCE CHECK ===
-Growth source: trailing_earnings_growth_median | Spread source: trailing_earnings_growth_percentiles
-  - Path A trailing earnings percentiles (raw P25/P50/P75): expected Bear/Base/Bull = 10.61% / 11.41% / 35.33% vs recorded 10.61% / 11.41% / 35.33% -> [PASS]
+Growth source: trailing_revenue_growth_trimmed_avg | Spread source: trailing_revenue_growth_trimmed_avg
+  - Path A historical revenue trimmed average (n=5: mean(g_1..3) / mean(g_1..5) / mean(g_3..5)): expected Bear/Base/Bull = 3.62% / 6.78% / 9.47% vs recorded 3.62% / 6.78% / 9.47% -> [PASS]
+  - Historical series sources: yfinance_financials, sec_edgar_10k_xbrl (SEC EDGAR CIK 0001326160, us-gaap:RegulatedAndUnregulatedOperatingRevenue: backfilled 2021-12-31, 2020-12-31)
 
-[DATA-QUALITY WARNINGS: 2]
-  - OCF/CapEx coverage = 0.89x < 1.0x -> Levered FCF is negative ($-1,457.33M). Common in heavy utility CapEx cycles; consider --normalize-window 3.
-  - growth_5yr_bull = 0.3533 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
-[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price.
+[DATA-QUALITY WARNINGS: 1]
+  - OCF/CapEx coverage = 0.89x < 1.0x -> Levered FCF is negative (-$1,457.33M). Common in heavy utility CapEx cycles; consider --normalize-window 3.
+[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, Implied Equity, and Intrinsic Share Price (incl. N/M iff Implied Equity <= 0).

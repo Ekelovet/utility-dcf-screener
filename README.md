@@ -113,7 +113,7 @@ Run all commands from the root of this repository (this repository root *is* the
    python3 scripts/dcf_verification_script.py \
      --snapshot data/nee_fy2025_live_run.json
    ```
-   The Case 2 reference numbers below ($21.53, etc.) correspond to the verified live run of 2026-11-14 (3-yr normalized statements), preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
+   The Case 2 reference numbers below ($71.36, etc.) correspond to the verified live run of 2026-12-11 (3-yr normalized statements, 5-yr revenue trimmed-average growth via `yfinance` + SEC EDGAR 10-K), preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
    ```bash
    python3 scripts/dcf_workflow_script.py \
      --ticker NEE --offline --offline-snapshot data/nee_fy2025_run.json \
@@ -122,7 +122,7 @@ Run all commands from the root of this repository (this repository root *is* the
    python3 scripts/dcf_verification_script.py \
      --snapshot outputs/nee_reference_run/nee_fy2025_replay.json
    ```
-   Note: `data/nee_fy2025_run.json` is the frozen reference snapshot (3-yr normalized, Base $21.53); use `--offline-snapshot` whenever you need the exact README reference.
+   Note: `data/nee_fy2025_run.json` is the frozen reference snapshot (3-yr normalized, Base $71.36); use `--offline-snapshot` whenever you need the exact README reference.
 4. **Live-Data Run with CapEx Normalization (recommended for utilities):**
    `--normalize-window N` averages Operating Cash Flow and CapEx over the latest `N` fiscal years, smoothing utility grid-investment cycles that can distort a single fiscal year:
    ```bash
@@ -163,10 +163,12 @@ Run all commands from the root of this repository (this repository root *is* the
    METHOD (financial rules/tools): Follow the `utility-dcf-screener` rules exactly:
    UFCF_0 = OCF - |CapEx| + Interest x (1 - tau); bottom-up WACC from ^TNX
    (Bear=52W high / Base=current / Bull=52W low), 5-yr monthly beta, Damodaran ERP
-   4.50%, statement cost of debt; growth from trailing percentiles (Path A
-   Bear/Base/Bull = P25/P50/P75, raw) or raw base +/- spread (Path B; spread chain =
-   explicit --growth-spread -> revenue-growth sigma -> US EIA AEO band half-width
-   0.35pp default). No clamps: report advisory flags, never rewrite assumptions.
+   4.50%, statement cost of debt; growth from 5-yr historical Revenue trimmed average
+   (Path A: Bear=mean(g_1..3), Base=mean(g_1..5), Bull=mean(g_3..5), raw, with SEC
+   EDGAR 10-K backfill and Net Income fallback) or raw base +/- spread (Path B; spread
+   chain = explicit --growth-spread -> revenue-growth sigma -> US EIA AEO band
+   half-width 0.35pp default). Option 8: report N/M when EV + Cash - Total Debt <= 0.
+   No clamps: report advisory flags, never rewrite assumptions.
 
    OUTPUT (actual files): Save snapshot to `data/[TICKER]_snapshot.json` and report to
    `outputs/[run_name]/[TICKER]_dcf_report.md`; the workflow automatically runs
@@ -180,18 +182,18 @@ Run all commands from the root of this repository (this repository root *is* the
    trading, no publishing, no credentials, no history rewrite.
 
    CHECKS (evidence for success): Report the verification result
-   ([PASS] 0.00% discrepancy across UFCF_0 / WACC / EV / price), the Growth
-   Provenance Check result, any data-quality/advisory flags, and how the output
-   compares with the README reference tables. State the known limitation: the
-   verifier checks calculation against the stored snapshot inputs; raw-input fidelity
-   is trusted, not independently re-derived from live sources.
+   ([PASS] 0.00% discrepancy across UFCF_0 / WACC / EV / Implied Equity / Price incl.
+   N/M iff Equity <= 0), the Growth Provenance Check result, any data-quality/advisory
+   flags, and how the output compares with the README reference tables. State the known
+   limitation: the verifier checks calculation against the stored snapshot inputs;
+   raw-input fidelity is trusted, not independently re-derived from live sources.
    ```
 
    One small filled example (UGI Corporation, fresh live run): replace `[TICKER]` with
    `UGI`, `[run_name]` with `ugi_run`, set INPUTS to `scripts/yf_fetch.py UGI --years 3`
    with `--normalize-window 3` (UGI is a natural-gas distribution utility with heavy
-   CapEx cycles). CHECKS: reference the README Case 3 table below (`UFCF_0 $672.90M`,
-   Base WACC 7.43%, Base price $214.34) and verify with
+   CapEx cycles). CHECKS: reference the README Case 3 table below (`UFCF_0 $724.54M`,
+   Base WACC 7.23%, Base price $31.81) and verify with
    `dcf_verification_script.py --snapshot data/ugi_snapshot.json`
    (`[PASS] 0.00% discrepancy` + Growth Provenance `[PASS]`).
 
@@ -264,7 +266,7 @@ Run all commands from the root of this repository (this repository root *is* the
 | **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted with `[FAIL] WACC <= Terminal Growth (0.0200)` | **PASS** | Prevents negative or infinite terminal value outputs. |
 | **6. `UGI` Fresh-Case Verification** (`data/ugi_snapshot.json`) | Live FY2026 run (2026-12-11, 3-yr normalized) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$724.54\text{M}$, $\text{WACC} = 7.2338\%$, $\text{EV} = \$13,558.73\text{M}$, $\text{Implied Equity} = \$6,825.73\text{M}$, $\text{Price} = \$31.81$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]`; `Bear=OK, Base=OK, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`2021–2026`); Base `$31.81` sits within `-2.27%` of market `$32.55` and `-23.34%` of Bank Mean `$41.50`. |
 
-**Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule from the snapshot's stored raw inputs (Path A percentiles, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
+**Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule directly from the snapshot's saved raw inputs (Path A trimmed averages from `historical_growth_series`, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
 
 **Execution evidence (rendered PNG cards, real tool output):** the `evidence/` folder stores four readable screenshots of actual tool execution and verification, matching the course's 2–4 screenshot requirement (Appendix C / §4):
 
@@ -289,8 +291,8 @@ passes) and are meant as the presentable format for the submission package.
 
 1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`$90.9B` for `DUK` and `$95.6B` for `NEE`), over $70\%$ of Enterprise Value resides in the Year 5 Terminal Value, making intrinsic equity prices highly sensitive to small shifts in the 10-Year U.S. Treasury yield (`^TNX`). The report's Section 3 sensitivity table quantifies this WACC × terminal-growth exposure.
 2. **CapEx Cycle Normalization:** Multi-year grid modernization and renewable investments can cause single-year Capital Expenditures to spike; constant 5-year growth rates simplify regulatory rate-case schedules and cannot guarantee future investment returns.
-3. **Scenario-Growth Simplification:** Bear/Bull scenarios are sized by the company's own trailing growth percentiles (preferred) or, when unavailable, by the spread chain: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → US EIA AEO electricity-demand band half-width (0.9%–1.6%/yr through 2050 → 0.35pp default). Treat them as screening ranges, not point forecasts. In offline mode a spread-only `--growth-spread` preserves the snapshot's recorded Base growth and re-spaces Bear/Bull around it. Two data caveats: (a) YoY rates are built only from positive-value years — a loss year is skipped, so a skipped year creates a multi-year span counted as a single YoY rate, which can bias the trailing percentiles upward; (b) when fewer than 3 revenue years exist, `historical_growth_sigma` falls back to the absolute value of the single available rate (a magnitude, not a true sigma).
-4. **Verification Scope (raw-input fidelity):** `dcf_verification_script.py` independently re-derives the DCF math (UFCF_0, bottom-up WACC, Enterprise Value, intrinsic price, and the documented growth rule) **from the stored snapshot inputs**, so the *calculation pipeline* is verified end-to-end. It does **not** independently re-derive the raw yfinance statement figures from SEC filings or the live sources themselves; raw-input fidelity (that the snapshot faithfully captures what Yahoo Finance actually returned) is trusted as recorded at retrieval time (`retrieval_timestamp`, `source_mode`), not machine-verified against a second data provider. For a fully independent input check, a user would compare the snapshot's `operating_cash_flow` / `capex` / `interest_expense` / `tnx_*` fields against the statement at retrieval time or a second source.
+3. **Scenario-Growth Simplification & Fuel Pass-Through Volatility:** Bear/Base/Bull scenarios are sized by the company's own 5-year historical **Revenue** trimmed average (preferred, supplemented via SEC EDGAR 10-K XBRL filings for full 5-rate coverage; Net Income fallback) or, when unavailable, by the spread chain: explicit `--growth-spread` override → historical revenue-growth sigma (raw; flagged, not clamped, above the 5pp suggestion) → US EIA AEO electricity-demand band half-width (0.9%–1.6%/yr through 2050 → 0.35pp default). Treat them as screening ranges, not point forecasts. Two data caveats: (a) regulated utility top-line revenue includes **fuel and purchased-power pass-through clauses** that transmit commodity spikes directly into revenue at near-zero incremental margin, which can still widen Bear/Bull spreads (mitigated by the trimmed-average split and `[-2%, 12%]` advisory flags); (b) consecutive 1-year YoY pairs touching a non-positive year are skipped without multi-year bridging and emit an explicit sample-size advisory when `n < 5`, and when fewer than 3 revenue years exist, `historical_growth_sigma` falls back to the absolute value of the single available rate (a magnitude, not a true sigma).
+4. **Verification Scope (raw-input fidelity):** `dcf_verification_script.py` independently re-derives the DCF math (UFCF_0, bottom-up WACC, Enterprise Value, raw Implied Equity, Option 8 `N/M` status, Intrinsic Share Price, and the documented growth rule) **from the stored snapshot inputs**, so the *calculation pipeline* is verified end-to-end. It does **not** independently re-derive the raw yfinance statement figures from SEC filings or the live sources themselves (though SEC EDGAR 10-K CIK/tag provenance is recorded for backfilled historical revenue years); raw-input fidelity is trusted as recorded at retrieval time (`retrieval_timestamp`, `source_mode`).
 
 ---
 
@@ -298,7 +300,7 @@ passes) and are meant as the presentable format for the submission package.
 
 * **Reused Work:** Built upon the HKUST IEDA 4000H Tutorials 1–3 Git and WorkSwarm verification workflows.
 * **AI Assistance:** WorkSwarm (`deepseek-v4-flash-0731`) and Gemini were used to structure the Python scripts, `SKILL.md` packaging, and documentation; all mathematical formulas and outputs were independently verified via `dcf_verification_script.py`.
-* **Institutional Benchmark Attribution:** U.S. Department of the Treasury 10-Year Yield (`^TNX`), NYU Stern (Prof. Aswath Damodaran) U.S. Implied ERP ($4.50\%$), Federal Reserve long-run inflation target ($2.00\%$), and U.S. Energy Information Administration (EIA) Annual Energy Outlook electricity-demand growth projections (optional sector anchor: <https://www.eia.gov/outlooks/aeo/>).
+* **Institutional Benchmark Attribution:** U.S. Department of the Treasury 10-Year Yield (`^TNX`), SEC EDGAR XBRL Company Facts (`10-K` filings), NYU Stern (Prof. Aswath Damodaran) U.S. Implied ERP ($4.50\%$), Federal Reserve long-run inflation target ($2.00\%$), and U.S. Energy Information Administration (EIA) Annual Energy Outlook electricity-demand growth projections (optional sector anchor: <https://www.eia.gov/outlooks/aeo/>).
 * **OpenJiuwen Repository Link:** <https://github.com/openJiuwen-ai/jiuwenswarm>
 * **License:** MIT (see `LICENSE`).
 
@@ -309,11 +311,11 @@ passes) and are meant as the presentable format for the submission package.
 | Field | Detail |
 | :--- | :--- |
 | **Contribution Type / Title** | Reusable Regular Skill: `utility-dcf-screener` (Automated Utilities Unlevered DCF & Bank Benchmark Workflow) |
-| **What Another Person Can Reuse** | `skills/utility-dcf-screener/SKILL.md`, `scripts/dcf_workflow_script.py` (automated statement extraction + UFCF & bottom-up WACC engine), and `scripts/dcf_verification_script.py` (independent checker). |
+| **What Another Person Can Reuse** | `skills/utility-dcf-screener/SKILL.md`, `scripts/dcf_workflow_script.py` (automated statement extraction + UFCF & bottom-up WACC engine + MD/HTML reports), `scripts/dcf_html_report.py` (standalone HTML renderer), and `scripts/dcf_verification_script.py` (independent checker). |
 | **Public GitHub URL + Exact Commit** | `https://github.com/YOUR_GITHUB_USERNAME/finance-ai-mini-demo/commit/YOUR_COMMIT_HASH` *(Update after pushing)* |
-| **Package Version** | `v1.0.0` |
+| **Package Version** | `v1.1.0` |
 | **README Link to OpenJiuwen** | <https://github.com/openJiuwen-ai/jiuwenswarm> |
-| **Fresh-Run Case, Invocation & Verification** | Cases: NextEra Energy (`NEE`, 2026-11-14) and UGI Corporation (`UGI`, 2026-11-15); each invoked via the `utility-dcf-screener` skill in a fresh WorkSwarm conversation; verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` and Growth Provenance Check `[PASS]`. Reference snapshots: `data/nee_fy2025_run.json` (Base $21.53) and `data/ugi_snapshot.json` (Base $214.34); UGI report at `outputs/ugi_run/ugi_dcf_report.md`. |
+| **Fresh-Run Case, Invocation & Verification** | Cases: NextEra Energy (`NEE`, 2026-12-11, FY2025) and UGI Corporation (`UGI`, 2026-12-11, FY2026); each executed via `utility-dcf-screener` (`--normalize-window 3`) and verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` and 5-yr Revenue Growth Provenance `[PASS]`. Reference snapshots: `data/nee_fy2025_run.json` (Base `$71.36`) and `data/ugi_snapshot.json` (Base `$31.81`); reports under `outputs/nee_reference_run/` and `outputs/ugi_run/`. |
 | **Peer Reuse or Self-Reproduction** | Self-reproduction (executed in a fresh conversation; committed outputs under `outputs/duk_run/`, `outputs/nee_reference_run/`, and `outputs/ugi_run/`). |
 | **GitHub Publication Date** | Not yet published — local repo prepared; push to a public GitHub repository pending (update this row after pushing). |
 | **Optional Hub / PR Status** | Hub submission / upstream PR not attempted; the public GitHub package route is in progress (repo not yet pushed). |
