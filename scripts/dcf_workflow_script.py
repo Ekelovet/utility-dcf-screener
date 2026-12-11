@@ -1273,11 +1273,12 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         "## 5. Model Limitations",
         f"1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`Total Debt = {_fmt_usd(snap['total_debt'])}M`), small shifts in the 10-Year US Treasury yield (`^TNX`) and WACC produce large percentage swings in Equity Value.",
         "2. **CapEx Cycle Normalization:** Utility capital expenditure schedules fluctuate across regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles and cannot guarantee future market performance.",
+        "3. **Non-Meaningful Valuation When Total Debt Exceeds DCF Enterprise Value + Cash (`EV + Cash <= Total Debt`):** Because an Unlevered DCF bridges to equity via `Implied Equity = EV + Cash − Total Debt`, it cannot generate a meaningful per-share equity valuation whenever Total Debt exceeds DCF Enterprise Value plus Cash (equivalently, `Net Debt >= EV`). In capital-intensive utilities where heavy CapEx (`CapEx > OCF`) depresses baseline `UFCF_0`, DCF `EV` can fall below Total Debt even for solvent companies; the skill reports `N/M` rather than a negative price or `$0.00` clamp, and should be supplemented with regulated-utility metrics (e.g., forward P/E or DDM).",
     ])
 
     if nm_adv:
         lines.append(
-            f"3. **Negative Implied Equity / `N/M` Advisory ({', '.join(nm_adv['scenarios'])}):** "
+            f"4. **Negative Implied Equity / `N/M` Advisory ({', '.join(nm_adv['scenarios'])}):** "
             + "; ".join(nm_adv["bridges"])
             + f". {nm_adv['capex_note']} {nm_adv['policy_note']}"
         )
@@ -1507,6 +1508,15 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
         "<li><strong>CapEx Cycle Normalization:</strong> Utility capital expenditure schedules fluctuate across "
         "regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles "
         "and cannot guarantee future market performance.</li>",
+        "<li><strong>Non-Meaningful Valuation When Total Debt Exceeds DCF Enterprise Value + Cash "
+        "(<code>EV + Cash &lt;= Total Debt</code>):</strong> Because an Unlevered DCF bridges to equity via "
+        "<code>Implied Equity = EV + Cash − Total Debt</code>, it cannot generate a meaningful per-share "
+        "equity valuation whenever Total Debt exceeds DCF Enterprise Value plus Cash (equivalently, "
+        "<code>Net Debt &gt;= EV</code>). In capital-intensive utilities where heavy CapEx "
+        "(<code>CapEx &gt; OCF</code>) depresses baseline <code>UFCF_0</code>, DCF <code>EV</code> can fall "
+        "below Total Debt even for solvent companies; the skill reports <code>N/M</code> rather than a "
+        "negative price or <code>$0.00</code> clamp, and should be supplemented with regulated-utility metrics "
+        "(e.g., forward P/E or DDM).</li>",
     ]
     if nm_adv:
         s5_items.append(
