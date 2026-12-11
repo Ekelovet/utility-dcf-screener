@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
 Independent Verification Script for Utilities Unlevered DCF (UFCF) Workflow
-Place this file at: final-project/scripts/dcf_verification_script.py
 
-Re-reads the saved statement snapshot and performs two kinds of checks:
+Re-reads the saved statement snapshot and performs three kinds of checks:
 
 A) DATA-QUALITY SANITY CHECKS
    Hard failures (exit 1): non-positive UFCF_0 / shares / price / market cap / debt,
@@ -427,11 +426,10 @@ def check_growth_provenance(snap):
         n = 5: Bear = mean(g_(1..3)), Base = mean(g_(1..5)), Bull = mean(g_(3..5))
         n >= 2: Bear = mean(bottom k), Base = mean(all n), Bull = mean(top k)
       Recomputed directly from the raw saved historical growth series in the snapshot.
-    - Legacy Path A (trailing percentiles): Bear/Base/Bull must equal raw P25/P50/P75.
     - Path B (analyst / EIA / override): Base must equal the stored raw input and
       Bear = Base - spread, Bull = Base + spread, with spread from the recorded
       spread_source chain (explicit override -> historical sigma -> EIA AEO band).
-    Snapshots without the required provenance keys are reported as SKIP (legacy),
+    Snapshots without the required provenance keys are reported as SKIP,
     which is informational, not a failure.
     """
     lines = []
@@ -440,7 +438,6 @@ def check_growth_provenance(snap):
     g_bull = float(snap.get("growth_5yr_bull", float("nan")))
     gs = snap.get("growth_source", "")
     hist = snap.get("historical_growth_series") or {}
-    pcts = snap.get("growth_percentiles") or {}
 
     def cmp(rule, expected_bear, expected_base, expected_bull):
         exp_bear = round(expected_bear, 4)
@@ -491,14 +488,6 @@ def check_growth_provenance(snap):
                 f"  - Historical series sources: {', '.join(hist.get('data_sources') or ['yfinance_financials', 'sec_edgar_10k_xbrl'])} "
                 f"(SEC EDGAR CIK {hist.get('sec_edgar_cik')}, {hist.get('sec_edgar_tag')}: backfilled {', '.join(sec_added)})"
             )
-    elif gs.startswith("trailing_") and pcts:
-        spread = _expected_spread(snap)
-        if ss in override_spread_sources and spread is not None:
-            ok_all = cmp(f"Legacy Path A base preserved + override spread ({ss})",
-                         pcts["p50"] - spread, pcts["p50"], pcts["p50"] + spread) and ok_all
-        else:
-            ok_all = cmp(f"Legacy Path A trailing {pcts.get('series', '?')} percentiles (raw P25/P50/P75)",
-                         pcts["p25"], pcts["p50"], pcts["p75"]) and ok_all
     elif gs == "analyst_earnings_growth_yfinance":
         raw = snap.get("earnings_g_raw")
         spread = _expected_spread(snap)

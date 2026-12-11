@@ -5,40 +5,45 @@ Open-source community contribution linked with [JiuwenSwarm](https://github.com/
 
 ---
 
-## Target Folder Structure (Where to Place Downloaded Files)
+## Repository Structure
 
-Create a `final-project/` folder inside your cloned repository and place each downloaded file in the exact location shown below:
-(In this repository the `final-project/` folder *is* the repository root — `README.md`, `scripts/`, `data/`, `outputs/`, `skills/`, and `evidence/` sit directly at the top level; there is no nested `final-project/` subdirectory, and every command in this README is relative to the repo root.)
+All paths and commands in this README are relative to the repository root:
 
 ```text
-final-project/
-├── README.md                                 <-- Place README.md here
-├── requirements.txt                          <-- Place requirements.txt here
-├── .venv/                                    (Python 3.11 + yfinance 1.8.0 for live data)
+.
+├── README.md                                 # Project overview, methodology, and worked examples
+├── LICENSE                                   # MIT license
+├── requirements.txt                          # Python dependency (yfinance>=0.2.40)
 ├── data/
-│   ├── data_dictionary.md                    <-- Place data_dictionary.md here
-│   ├── duk_snapshot.json                     (Auto-generated when you run DUK)
-│   ├── nee_fy2025_run.json                   (Preserved FY2025 reference run: README Case 2)
-│   └── ugi_snapshot.json                     (Fresh case UGI: README Case 3)
+│   ├── data_dictionary.md                    # Complete snapshot field & formula definitions
+│   ├── duk_snapshot.json                     # Verified DUK 3-yr normalized snapshot (Case 1)
+│   ├── nee_fy2025_run.json                   # Verified NEE FY2025 reference snapshot (Case 2)
+│   └── ugi_snapshot.json                     # Verified UGI FY2026 fresh-case snapshot (Case 3)
 ├── scripts/
-│   ├── dcf_workflow_script.py                       <-- Place dcf_workflow_script.py here
-│   ├── dcf_verification_script.py                         <-- Place dcf_verification_script.py here
-│   ├── dcf_html_report.py                        (Render a saved snapshot as a self-contained HTML report)
-│   └── yf_fetch.py                           (Live Yahoo Finance fetch helper)
+│   ├── dcf_workflow_script.py                # Main UFCF / WACC / DCF engine & MD/HTML report writer
+│   ├── dcf_verification_script.py            # Independent §6 verifier (arithmetic, N/M iff, provenance)
+│   ├── dcf_html_report.py                    # Standalone self-contained HTML renderer from snapshot
+│   └── yf_fetch.py                           # Optional standalone Yahoo Finance JSON inspection CLI
 ├── skills/
 │   └── utility-dcf-screener/
-│       └── SKILL.md                          <-- Place SKILL.md here
+│       └── SKILL.md                          # Reusable WorkSwarm Regular Skill package definition
+├── evidence/
+│   ├── evidence_1_duk_verification.png       # Rendered card: DUK verification & Option 8 N/M [PASS]
+│   ├── evidence_2_nee_verification.png       # Rendered card: NEE 5-yr revenue verification [PASS]
+│   ├── evidence_3_nee_offline_replay.png     # Rendered card: NEE offline replay reproducibility [PASS]
+│   ├── evidence_4_constraint_halt.png        # Rendered card: WACC <= g_term guardrail halt (exit 1)
+│   └── ev1..ev4_*.txt                        # Raw execution transcripts behind each PNG card
 └── outputs/
     ├── duk_run/
-    │   ├── duk_dcf_report.md                 (Auto-generated when you run DUK)
-    │   └── duk_dcf_report.html              (Self-contained HTML version, --html-out)
+    │   ├── duk_dcf_report.md                 # DUK Markdown valuation report (Case 1)
+    │   └── duk_dcf_report.html               # DUK self-contained HTML valuation report
     ├── nee_reference_run/
-    │   ├── nee_dcf_report.md                 (Markdown report of the preserved FY2025 reference)
-    │   ├── nee_dcf_report.html              (HTML version of the preserved FY2025 reference)
-    │   └── nee_fy2025_replay.json           (Offline replay snapshot used for the report)
+    │   ├── nee_dcf_report.md                 # NEE Markdown valuation report (Case 2)
+    │   ├── nee_dcf_report.html               # NEE self-contained HTML valuation report
+    │   └── nee_fy2025_replay.json            # Offline replay snapshot verifying reproducibility
     └── ugi_run/
-        ├── ugi_dcf_report.md                 (Fresh case UGI report: README Case 3)
-        └── ugi_dcf_report.html              (HTML version of the UGI fresh case)
+        ├── ugi_dcf_report.md                 # UGI Markdown valuation report (Case 3)
+        └── ugi_dcf_report.html               # UGI self-contained HTML valuation report
 ```
 
 ---
@@ -46,9 +51,9 @@ final-project/
 ## 1. Project, User, and Supported Scope
 
 * **Project / Capability Name:** `utility-dcf-screener`
-* **Finance User & Task:** Private equity and fundamental equity analysts screening companies in the Utilities sector (e.g., Duke Energy `DUK`, NextEra Energy `NEE`) to determine whether a stock is undervalued or overvalued relative to its intrinsic cash flows and Wall Street sell-side bank consensus targets.
+* **Finance User & Task:** Private equity and fundamental equity analysts screening companies in the Utilities sector (e.g., Duke Energy `DUK`, NextEra Energy `NEE`, UGI Corporation `UGI`) to determine whether a stock is undervalued or overvalued relative to its intrinsic cash flows and Wall Street sell-side bank consensus targets.
 * **Supported Scope:**
-  1. Automated extraction of financial statement lines (Cash Flow Statement, Balance Sheet, Income Statement) and 10-Year U.S. Treasury yields (`^TNX`) via `yfinance`, saved to a dated JSON audit snapshot.
+  1. Automated extraction of financial statement lines (Cash Flow Statement, Balance Sheet, Income Statement) and 10-Year U.S. Treasury yields (`^TNX`) via `yfinance`, supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** when `yfinance` returns fewer than 6 annual periods, saved to a dated JSON audit snapshot.
   2. True **Unlevered Free Cash Flow ($\text{UFCF}_0$)** derivation by adding back after-tax interest expense to Levered Free Cash Flow:
      $$\text{UFCF}_0 = (\text{Operating Cash Flow} - |\text{CapEx}|) + \text{Interest Expense} \times (1 - \tau)$$
   3. Objective bottom-up $\text{WACC}$ derivation across Bear, Base, and Bull scenarios using 10-Year U.S. Treasury yields (`^TNX` 52W High, Current, and 52W Low), 5-year monthly $\beta$, NYU Stern (Prof. Aswath Damodaran) U.S. Implied ERP ($4.50\%$), and actual statement cost of debt.
@@ -60,15 +65,13 @@ final-project/
 
 ## 2. Required Software & Model Access
 
-* **Python Version:** Python 3.10+ (uses standard library; `yfinance>=0.2.40` supported for live extraction with automatic offline fallback).
-* **Project Virtual Environment (recommended):** This project includes a `.venv/` (Python 3.11 + `yfinance 1.8.0`) so the agent can pull **live** Yahoo Finance data on this machine. Activate or call it directly:
+* **Python Version:** Python 3.10+ (offline replay, standalone HTML rendering, SEC EDGAR backfill, and independent verification use the standard library only; `yfinance>=0.2.40` is used for live Yahoo Finance extraction).
+* **Local Virtual Environment (recommended):** Create a local `.venv/` (gitignored; not shipped in the repository or source ZIP) so live Yahoo Finance data can be pulled:
   ```bash
-  source .venv/bin/activate        # then use `python` / `pip`
-  # or call directly:
-  .venv/bin/python3 scripts/yf_fetch.py DUK
+  python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
+  source .venv/bin/activate        # then use `python3`
   ```
-  If you rebuild the environment from scratch: `python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
-* **Live Data Fetch Helper:** `scripts/yf_fetch.py` returns a compact JSON payload (price, market cap, beta, Wall Street low/mean/high targets, latest statement lines, and `^TNX` 10-Year Treasury current/52W high/low) for any ticker:
+* **Optional Live Data Inspection Helper:** `scripts/yf_fetch.py` is an optional standalone CLI that prints a compact Yahoo Finance JSON payload (price, market cap, beta, Wall Street targets, latest statement lines, and `^TNX`) for quick ad-hoc inspection (`dcf_workflow_script.py` fetches directly from `yfinance` and SEC EDGAR without requiring `yf_fetch.py`):
   ```bash
   .venv/bin/python3 scripts/yf_fetch.py DUK            # latest fiscal year
   .venv/bin/python3 scripts/yf_fetch.py NEE --years 3  # 3-yr averaged OCF/CapEx
@@ -80,7 +83,7 @@ final-project/
 
 ## 3. Input Files, Units, Sources, and Data-Access Instructions
 
-* **Primary Data Source:** Extracted programmatically via `yfinance` from official financial statements (Cash Flow Statement, Balance Sheet, Income Statement), summary market statistics, sell-side analyst consensus target prices, and the U.S. 10-Year Treasury Yield index (`^TNX`).
+* **Primary Data Sources:** Extracted programmatically via `yfinance` from official financial statements (Cash Flow Statement, Balance Sheet, Income Statement), summary market statistics, sell-side analyst consensus target prices, and the U.S. 10-Year Treasury Yield index (`^TNX`), supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** to obtain a full 5-year historical revenue growth series.
 * **Offline Fallback Snapshot:** no company figures are hardcoded in source code; offline mode loads the last saved run snapshot `data/<ticker>_snapshot.json` (e.g., `data/duk_snapshot.json`), or any specific snapshot via `--offline-snapshot <path>` (e.g., the preserved FY2025 NEE reference run `data/nee_fy2025_run.json`), so the workflow remains 100% reproducible offline or under classroom rate limits.
 * **Units & Currency:** All dollar figures in snapshots and tables are scaled to **USD millions** (except per-share prices in USD and rates in decimals/percentages). Full floating-point precision is retained internally and rounded to two decimal places for display. See `data/data_dictionary.md` for full field definitions.
 
@@ -88,37 +91,37 @@ final-project/
 
 ## 4. How to Start (Exact Commands & Skill Invocation — `DUK`/`NEE` shown as worked examples; substitute any utility ticker)
 
-Run all commands from the root of this repository (this repository root *is* the `final-project/` folder of the course layout — there is no nested `final-project/` subdirectory, so all paths below are relative to the repo root). Use the project virtualenv (`source .venv/bin/activate` or prefix `.venv/bin/`) so `yfinance` is available for live data:
+Run all commands from the root of this repository. Activate your virtual environment (`source .venv/bin/activate` or prefix `.venv/bin/`) so `yfinance` is available for live data:
 
-1. **Primary Run (Case 1 — Duke Energy `DUK`):**
+1. **Primary Run (Case 1 — Duke Energy `DUK`, 3-yr normalized):**
    ```bash
    python3 scripts/dcf_workflow_script.py \
-     --ticker DUK \
+     --ticker DUK --normalize-window 3 \
      --snapshot-out data/duk_snapshot.json \
-     --report-out outputs/duk_run/duk_dcf_report.md
+     --report-out outputs/duk_run/duk_dcf_report.md \
+     --html-out outputs/duk_run/duk_dcf_report.html
    ```
 2. **Independent Verification Check (`DUK`):**
    ```bash
    python3 scripts/dcf_verification_script.py \
      --snapshot data/duk_snapshot.json
    ```
-   **Note:** `dcf_workflow_script.py` **always** runs this verification automatically after every run — it launches the verifier as a separate subprocess on the just-written snapshot and exits non-zero if verification fails. Every report's **Section 6 (Verification Status)** embeds the actual result of that run: the outcome (`[PASS]` / `[FAIL]`), an arithmetic comparison table of **Workflow (Reported) vs Verifier (Recomputed) vs Diff** for UFCF_0, Base WACC, Enterprise Value, and Intrinsic Share Price, the Growth Provenance Check, and any non-fatal data-quality warnings. `scripts/dcf_html_report.py` runs the same verification when rendering a saved snapshot standalone. The standalone command above is for a manual re-check of any saved snapshot (e.g., after an offline replay).
+   **Note:** `dcf_workflow_script.py` **always** runs this verification automatically after every run — it launches the verifier as a separate subprocess on the just-written snapshot and exits non-zero if verification fails. Every report's **Section 6 (Verification Status)** embeds the actual result of that run: the outcome (`[PASS]` / `[FAIL]`), an arithmetic comparison table of **Workflow (Reported) vs Verifier (Recomputed) vs Diff** for `UFCF_0`, `Base WACC`, `Enterprise Value (Base)`, raw `Implied Equity (Base)`, `Intrinsic Share Price (Base)` (asserting `N/M` if and only if recomputed `Implied Equity <= 0`), and `Scenario N/M Status (Bear/Base/Bull)`, the Growth Provenance Check, and any non-fatal data-quality warnings. `scripts/dcf_html_report.py` runs the same verification when rendering a saved snapshot standalone. The standalone command above is for a manual re-check of any saved snapshot (e.g., after an offline replay).
 3. **Fresh-Case Skill Run (Case 2 — NextEra Energy `NEE`):**
    Import `skills/utility-dcf-screener/SKILL.md` into WorkSwarm's Skills interface, open a fresh conversation, and run:
    ```bash
    python3 scripts/dcf_workflow_script.py \
-     --ticker NEE \
-     --snapshot-out data/nee_fy2025_live_run.json \
-     --report-out outputs/nee_fy2025_live_run/nee_dcf_report.md
-   python3 scripts/dcf_verification_script.py \
-     --snapshot data/nee_fy2025_live_run.json
+     --ticker NEE --normalize-window 3 \
+     --snapshot-out data/nee_fy2025_run.json \
+     --report-out outputs/nee_reference_run/nee_dcf_report.md \
+     --html-out outputs/nee_reference_run/nee_dcf_report.html
    ```
-   The Case 2 reference numbers below ($71.36, etc.) correspond to the verified live run of 2026-12-11 (3-yr normalized statements, 5-yr revenue trimmed-average growth via `yfinance` + SEC EDGAR 10-K), preserved as a full run snapshot at `data/nee_fy2025_run.json`. Reproduce them exactly with:
+   The Case 2 reference numbers below ($71.36, etc.) correspond to the verified live run of 2026-12-11 (3-yr normalized statements, 5-yr revenue trimmed-average growth via `yfinance` + SEC EDGAR 10-K), preserved at `data/nee_fy2025_run.json` (used directly for `outputs/nee_reference_run/nee_dcf_report.{md,html}`). Reproduce them deterministically offline into the replay snapshot `outputs/nee_reference_run/nee_fy2025_replay.json` with:
    ```bash
    python3 scripts/dcf_workflow_script.py \
      --ticker NEE --offline --offline-snapshot data/nee_fy2025_run.json \
      --snapshot-out outputs/nee_reference_run/nee_fy2025_replay.json \
-     --report-out outputs/nee_reference_run/nee_dcf_report.md
+     --report-out /tmp/nee_replay_report.md
    python3 scripts/dcf_verification_script.py \
      --snapshot outputs/nee_reference_run/nee_fy2025_replay.json
    ```
@@ -263,7 +266,7 @@ Run all commands from the root of this repository (this repository root *is* the
 | **2. `NEE` Verified Reference Run** (`data/nee_fy2025_run.json`) | Live 3-yr normalized run (2026-12-11) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$7,351.47\text{M}$, $\text{WACC} = 6.4105\%$, $\text{EV} = \$242,468.20\text{M}$, $\text{Implied Equity} = \$149,661.20\text{M}$, $\text{Price} = \$71.36$ | Exact match ($0.00\%$ diff); `Scenario N/M Status: Bear=OK, Base=OK, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`-2.12 / 10.11 / 22.56%`); Base `$71.36` aligns closely with market `$82.43` (`-13.43%`) and Bank Mean `$94.57` (`-24.54%`). |
 | **3. Wall Street Bank Target Benchmark** (`DUK`, `NEE`, `UGI`) | Base Unlevered DCF Price vs. Wall Street Consensus Mean Target | Quantify percentage gap against sell-side bank targets | `DUK`: `N/M` (`EV < Debt` due to `CapEx > OCF`); `NEE`: $-24.54\%$ (`\$71.36` vs. `\$94.57`); `UGI`: $-23.34\%$ (`\$31.81` vs. `\$41.50`) | **PASS** | Top-line 5-yr revenue growth aligns NEE and UGI valuations closely with Wall Street consensus while flagging DUK's CapEx-depressed `UFCF_0`. |
 | **4. Growth Provenance Check** (`DUK`, `NEE`, `UGI` snapshots) | Verifier recomputes trimmed-average Bear/Base/Bull directly from saved `historical_growth_series` (`yfinance` + SEC EDGAR 10-K) | Path A: Bear = mean(bottom 3), Base = mean(all 5), Bull = mean(top 3) | `DUK`: 3.62 / 6.78 / 9.47%, `NEE`: -2.12 / 10.11 / 22.56%, `UGI`: -10.44 / 1.09 / 12.12% (all `n=5`) recomputed `[PASS]` | **PASS** | Full 5-yr revenue series verified end-to-end across all three tickers with explicit SEC EDGAR CIK/tag/backfill provenance. |
-| **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted with `[FAIL] WACC <= Terminal Growth (0.0200)` | **PASS** | Prevents negative or infinite terminal value outputs. |
+| **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001, beta = 0.0` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted (exit 1) with `[ERROR] Financial Constraint Violation in Base: WACC (0.0174) <= g_term (0.0200).` | **PASS** | Prevents negative or infinite terminal value outputs (see `evidence/ev4_constraint_halt.txt`). |
 | **6. `UGI` Fresh-Case Verification** (`data/ugi_snapshot.json`) | Live FY2026 run (2026-12-11, 3-yr normalized) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$724.54\text{M}$, $\text{WACC} = 7.2338\%$, $\text{EV} = \$13,558.73\text{M}$, $\text{Implied Equity} = \$6,825.73\text{M}$, $\text{Price} = \$31.81$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]`; `Bear=OK, Base=OK, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`2021–2026`); Base `$31.81` sits within `-2.27%` of market `$32.55` and `-23.34%` of Bank Mean `$41.50`. |
 
 **Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule directly from the snapshot's saved raw inputs (Path A trimmed averages from `historical_growth_series`, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.

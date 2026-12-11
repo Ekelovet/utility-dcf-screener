@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
 Automated Utilities Unlevered DCF (UFCF) & Bank Benchmark Workflow
-Place this file at: final-project/scripts/dcf_workflow_script.py
 
-Extracts financial statements and US Treasury yields via yfinance (with offline fallback),
+Extracts financial statements and US Treasury yields via yfinance (with SEC EDGAR 10-K
+XBRL backfill for 5-yr historical revenue growth and deterministic offline fallback),
 computes Unlevered Free Cash Flow (UFCF_0 = OCF - |CapEx| + Interest * (1 - TaxRate)),
-derives bottom-up Bear/Base/Bull WACC and growth rates, runs a 5-year Unlevered DCF,
+derives bottom-up Bear/Base/Bull WACC and trimmed-average growth rates, runs a 5-year
+Unlevered DCF (reporting N/M under Option 8 when EV + Cash - Total Debt <= 0),
 generates a source-linked Markdown valuation report (with an optional self-contained
 HTML version via --html-out), then automatically runs the independent verifier
 (scripts/dcf_verification_script.py) on the saved snapshot and fails loudly if the
@@ -432,9 +433,6 @@ def _growth_label(source: str) -> str:
         "explicit_market_growth_override": "Explicit market-growth override (raw, unclamped)",
         "trailing_revenue_growth_trimmed_avg": "Company historical revenue-growth trimmed average (Bear=bottom 3, Base=all 5, Bull=top 3)",
         "trailing_earnings_growth_trimmed_avg": "Company historical earnings-growth trimmed average (fallback; Bear=bottom 3, Base=all 5, Bull=top 3)",
-        "trailing_earnings_growth_median": "Company trailing 5-yr earnings-growth median (legacy snapshot)",
-        "trailing_revenue_growth_median": "Company trailing 5-yr revenue-growth median (legacy fallback)",
-        "analyst_consensus_yfinance": "Analyst consensus growth (yfinance)",
         "verified_snapshot": "Verified saved snapshot",
     }.get(source, f"Saved/given source ({source})")
 
@@ -447,11 +445,8 @@ def _spread_label(source: str) -> str:
         "historical_revenue_growth_sigma": "Historical revenue-growth volatility (5-yr, raw/unclamped)",
         "trailing_revenue_growth_trimmed_avg": "Historical revenue-growth trimmed-average split (Bear=bottom k, Base=all n, Bull=top k)",
         "trailing_earnings_growth_trimmed_avg": "Historical earnings-growth trimmed-average split (fallback; Bear=bottom k, Base=all n, Bull=top k)",
-        "trailing_earnings_growth_percentiles": "Company trailing 5-yr earnings-growth percentiles (P25/P75, legacy)",
-        "trailing_revenue_growth_percentiles": "Company trailing 5-yr revenue-growth percentiles (P25/P75, legacy fallback)",
         "explicit_spread_override": "Explicit spread override (raw, unclamped)",
         "eia_aeo_band_default": "US EIA AEO Low/Reference/High band (0.9%–1.6%; default half-width 0.35pp)",
-        "fixed_default_150bp": "Fixed default 1.50pp (legacy snapshot)",
         "verified_snapshot": "Verified saved snapshot",
     }.get(source, f"Saved/given source ({source})")
 
@@ -1123,12 +1118,6 @@ def _hist_growth_provenance_text(snap: dict) -> str:
         if skipped:
             text += f" | Skipped non-positive/non-consecutive transitions: {', '.join(skipped)}"
         return text
-    pcts = snap.get("growth_percentiles")
-    if pcts:
-        return (
-            f"Trailing rates (n={pcts['n']}, series={pcts['series']}, legacy P25/P50/P75): "
-            f"P25 = {pcts['p25']*100:.2f}% | median = {pcts['p50']*100:.2f}% | P75 = {pcts['p75']*100:.2f}%"
-        )
     return ""
 
 
@@ -1144,7 +1133,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         f"Method/Spread = `{_spread_label(snap.get('spread_source'))}`"
     )
     prov_bits = []
-    if snap.get("earnings_g_raw") is not None:
+    if snap.get("growth_source") == "analyst_earnings_growth_yfinance" and snap.get("earnings_g_raw") is not None:
         prov_bits.append(f"raw yfinance earningsGrowth = {float(snap['earnings_g_raw'])*100:.2f}%")
     if snap.get("market_growth_base_raw") is not None:
         prov_bits.append(f"raw override input = {float(snap['market_growth_base_raw'])*100:.2f}%")
@@ -1183,12 +1172,6 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
             f"{EIA_AEO_GROWTH_HIGH*100:.1f}%/yr) half-width {EIA_AEO_BAND_HALF_WIDTH*100:.2f}pp around Base. "
             "Pass `--growth-spread <rate>` to override."
         )
-    if snap.get("spread_source") == "fixed_default_150bp":
-        fallback_lines.append(
-            "- ⚠️ **Fixed 1.50pp Bear/Bull spread (legacy snapshot):** this run preserved a legacy "
-            "snapshot whose spread was a fixed 1.50pp default. Re-run live to apply the current "
-            "spread chain (explicit override → historical revenue sigma → EIA AEO band)."
-        )
     if float(snap.get("total_debt", 0.0)) <= 0:
         fallback_lines.append(
             "- ⚠️ **Pre-tax cost of debt assumed 4.50%:** Total Debt is missing/zero, so "
@@ -1201,7 +1184,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         "",
         "## 1. Statement Extraction & Unlevered FCF (UFCF) Derivation",
         f"- **Data Source Mode:** `{snap['source_mode']}`",
-        f"- **Statement Basis:** `{snap.get('statement_basis', 'verified FY2025 snapshot')}` | Fiscal Period `{snap['fiscal_period']}` | Retrieved `{snap['retrieval_timestamp']}`",
+        f"- **Statement Basis:** `{snap.get('statement_basis', 'saved run snapshot')}` | Fiscal Period `{snap['fiscal_period']}` | Retrieved `{snap['retrieval_timestamp']}`",
         f"- **Saved Audit Snapshot:** `{snapshot_path}` ({snap['currency']})",
         f"- **Unlevered Free Cash Flow (UFCF_0) Derivation:** Operating Cash Flow (`{_fmt_usd(snap['operating_cash_flow'])}M`) - CapEx (`{_fmt_usd(snap['capex'])}M`) = Levered FCF (`{_fmt_usd(snap['levered_fcf_0'])}M`) + After-Tax Interest Add-Back (`{_fmt_usd(snap['after_tax_interest_addback'])}M`) = **Baseline UFCF_0 = `{_fmt_usd(snap['ufcf_0'])}M`**",
         f"- **Balance Sheet & Capital Structure:** Cash = `{_fmt_usd(snap['cash'])}M` | Total Debt = `{_fmt_usd(snap['total_debt'])}M` ({w['w_d']*100:.1f}% weight) | Market Cap = `{_fmt_usd(snap['market_cap'])}M` ({w['w_e']*100:.1f}% weight) | Diluted Shares = `{snap['shares_outstanding']:,.2f}M`",
@@ -1345,7 +1328,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
         f"Method/Spread = <code>{esc(_spread_label(snap.get('spread_source')))}</code>"
     )
     prov_bits = []
-    if snap.get("earnings_g_raw") is not None:
+    if snap.get("growth_source") == "analyst_earnings_growth_yfinance" and snap.get("earnings_g_raw") is not None:
         prov_bits.append(f"raw yfinance earningsGrowth = {pct(float(snap['earnings_g_raw']))}")
     if snap.get("market_growth_base_raw") is not None:
         prov_bits.append(f"raw override input = {pct(float(snap['market_growth_base_raw']))}")
@@ -1380,12 +1363,6 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             f"{EIA_AEO_BAND_HALF_WIDTH * 100:.2f}pp around Base. Pass "
             f"<code>--growth-spread &lt;rate&gt;</code> to override.</li>"
         )
-    if snap.get("spread_source") == "fixed_default_150bp":
-        fallback_lines.append(
-            "<li class='warn'>⚠️ <strong>Fixed 1.50pp Bear/Bull spread (legacy snapshot):</strong> this "
-            "run preserved a legacy snapshot whose spread was a fixed 1.50pp default. Re-run live to "
-            "apply the current spread chain (explicit override → historical revenue sigma → EIA AEO band).</li>"
-        )
     if float(snap.get("total_debt", 0.0)) <= 0:
         fallback_lines.append(
             "<li class='warn'>⚠️ <strong>Pre-tax cost of debt assumed 4.50%:</strong> Total Debt is "
@@ -1395,7 +1372,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
 
     s1_items = [
         f"<li><strong>Data Source Mode:</strong> <code>{esc(snap['source_mode'])}</code></li>",
-        f"<li><strong>Statement Basis:</strong> <code>{esc(snap.get('statement_basis', 'verified FY2025 snapshot'))}</code> "
+        f"<li><strong>Statement Basis:</strong> <code>{esc(snap.get('statement_basis', 'saved run snapshot'))}</code> "
         f"| Fiscal Period <code>{esc(snap['fiscal_period'])}</code> | Retrieved <code>{esc(snap['retrieval_timestamp'])}</code></li>",
         f"<li><strong>Saved Audit Snapshot:</strong> <code>{esc(snapshot_path)}</code> ({esc(snap['currency'])})</li>",
         f"<li><strong>Unlevered Free Cash Flow (UFCF_0) Derivation:</strong> Operating Cash Flow "

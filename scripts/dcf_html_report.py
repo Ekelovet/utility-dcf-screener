@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Render a self-contained HTML valuation report from a saved run snapshot.
-Place this file at: final-project/scripts/dcf_html_report.py
 
 Loads a snapshot JSON (e.g., data/duk_snapshot.json), recomputes WACC / DCF /
 sensitivity with the exact workflow functions (single source of truth), and writes

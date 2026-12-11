@@ -1,9 +1,7 @@
 # Data Dictionary: Automated Utilities Unlevered DCF (UFCF) Workflow
 
-Place this file at: `final-project/data/data_dictionary.md`
-
 ## 1. Sources & Retrieval Protocol
-* **Provider:** Yahoo Finance API via `yfinance` (with deterministic offline fallback from the last saved run snapshot `data/<ticker>_snapshot.json`, e.g., `data/duk_snapshot.json`, for classroom reproducibility).
+* **Providers:** Yahoo Finance API via `yfinance` (latest financial statements, market data, analyst targets, and `^TNX` 10-Year U.S. Treasury yields), supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** when `yfinance` returns fewer than 6 annual periods (with deterministic offline fallback from the saved run snapshot `data/<ticker>_snapshot.json`, e.g., `data/duk_snapshot.json`, for classroom reproducibility).
 * **Institutional Benchmarks:**
   * **Risk-Free Rate ($R_f$):** U.S. 10-Year Treasury Yield (`^TNX`) — Current yield (Base), 52-Week High (Bear), and 52-Week Low (Bull).
   * **Equity Risk Premium ($\text{ERP}$):** NYU Stern (Prof. Aswath Damodaran) U.S. Implied Equity Risk Premium ($4.50\%$).
@@ -35,7 +33,7 @@ Place this file at: `final-project/data/data_dictionary.md`
 | `historical_growth_series` | Derived | Raw saved trailing 5-year YoY growth series `{series, statement_line, method, expected_n, data_sources, sec_edgar_cik, sec_edgar_tag, sec_edgar_years_added, annual_values_m, skipped_periods, rates_chronological, rate_periods, rates_sorted, n, k, bear, base, bull}` (**Total/Operating Revenue preferred**; Net Income fallback). When `yfinance` returns fewer than 6 annual columns, older fiscal years are supplemented from official SEC EDGAR 10-K XBRL `companyfacts` (revenue tags matched to `yfinance` overlap, or `us-gaap:NetIncomeLoss` fallback). YoY rates are strict consecutive 1-year `newer/older − 1` pairs (non-positive years recorded in `skipped_periods` rather than bridged). Used by the §6 verifier to independently recompute Bear, Base, and Bull. |
 | `historical_growth_sigma` | Derived | Sample standard deviation of forward YoY Total/Operating Revenue growth over up to 5 YoY rates (raw, unclamped). `0.0` when fewer than 3 usable years exist; `abs(rate)` when only one YoY rate exists (a magnitude, not a true sigma). Years with non-positive values are skipped. |
 | `growth_flags` | Derived | **Advisory flags** (not clamps) when a scenario growth rate leaves loosened suggested bounds (Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`) or when fewer than 5 valid historical YoY rates are available (`n < 5` sample-size advisory). Applied to both Path A and Path B runs. |
-| `spread_source` | Derived | Source of the Bear/Bull split/spread: `trailing_{...}_growth_trimmed_avg` (Path A); for Path B the chain `explicit_spread_override` (raw) → `historical_revenue_growth_sigma` (raw) → `eia_aeo_band_default` (EIA AEO band half-width 0.35pp). Legacy snapshots may still say `trailing_..._percentiles`, `fixed_default_150bp`, or `verified_snapshot`. |
+| `spread_source` | Derived | Source of the Bear/Bull split/spread: `trailing_{revenue\|earnings}_growth_trimmed_avg` (Path A); for Path B the chain `explicit_spread_override` (raw) → `historical_revenue_growth_sigma` (raw) → `eia_aeo_band_default` (EIA AEO band half-width 0.35pp). |
 | `earnings_g_raw` | Derived | Raw yfinance `earningsGrowth` value (decimal) when the analyst path was consulted; `null` otherwise. Stored for provenance recomputation. |
 | `market_growth_base_raw` | Derived | Raw `--market-growth-base` override value (decimal); `null` when not provided. Stored for provenance recomputation. |
 | `eia_band_low` / `eia_band_high` | Reference | US EIA AEO electricity-demand band consulted as the documented public scenario anchor: `0.009` / `0.016` (0.9% / 1.6% per year). |
