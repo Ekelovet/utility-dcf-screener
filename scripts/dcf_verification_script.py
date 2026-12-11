@@ -15,7 +15,7 @@ A) DATA-QUALITY SANITY CHECKS
 B) INDEPENDENT ARITHMETIC VERIFICATION (Base case + all-scenario N/M check)
    Independently verifies the Unlevered FCF derivation (OCF - CapEx + Interest * (1 - TaxRate)),
    bottom-up WACC, Enterprise Value, raw Implied Equity (EV + Cash - Total Debt), and
-   Intrinsic Share Price. Under Option 8, asserts that reported_price == "N/M" if and only if
+   Intrinsic Share Price. Asserts that reported_price == "N/M" if and only if
    recomputed implied_equity <= 0 (otherwise runs the standard numeric tolerance check), across
    Base as well as Bear and Bull scenarios.
 
@@ -77,7 +77,7 @@ def _recompute_scenario_dcf(ufcf_0: float, wacc: float, g_5yr: float, g_term: fl
 
 
 def _check_scenario_price_and_nm(rep: dict, recomp: dict) -> tuple:
-    """Verify Option 8 price rule for a scenario:
+    """Verify non-positive equity N/M price rule for a scenario:
     reported_price == 'N/M' if and only if recomputed implied_equity <= 0
     (otherwise run standard numeric tolerance check).
     Returns (ok, reported_str, recomputed_str, diff_str, price_diff_or_none, status_tag).
@@ -199,7 +199,7 @@ def verify_snapshot(snapshot_path: str, json_out: str = "") -> int:
     hard(not (0.0 <= tax_rate <= 1.0), f"effective_tax_rate = {tax_rate:.4f} is outside [0, 1].")
     hard(not (0.01 <= erp <= 0.10), f"erp_damodaran = {erp:.4f} is outside expected range [1%, 10%].")
 
-    # WACC vs terminal growth guardrail (Base scenario; matches original check)
+    # WACC vs terminal growth guardrail (Base scenario)
     kd_pretax = interest / d_val if d_val > 0 else 0.045
     kd_base = kd_pretax * (1.0 - tax_rate)
     w_e = e_val / (e_val + d_val)
@@ -226,7 +226,7 @@ def verify_snapshot(snapshot_path: str, json_out: str = "") -> int:
          f"Growth ordering violated: Bear = {g_bear:.4f}, Base = {g_base:.4f}, Bull = {g_bull:.4f} (expected Bear <= Base <= Bull).")
     # Growth advisory band aligned with the workflow's SUGGESTED_GROWTH_* constants
     # ([-2%, 12%]): the workflow flags (not clamps) values outside this sector-realistic
-    # range, so the verifier must use the same band instead of a stricter one.
+    # range, so the verifier uses the same band.
     for label, v in [("growth_5yr_bear", g_bear), ("growth_5yr_base", g_base), ("growth_5yr_bull", g_bull)]:
         warn(not (-0.02 <= v <= 0.12), f"{label} = {v:.4f} is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).")
 
@@ -291,7 +291,7 @@ def verify_snapshot(snapshot_path: str, json_out: str = "") -> int:
         _check_scenario_price_and_nm(reported, base_rec)
     )
 
-    # 3b. Verify Option 8 (EV, Implied Equity, and N/M iff Implied Equity <= 0) across all scenarios
+    # 3b. Verify EV, Implied Equity, and N/M iff Implied Equity <= 0 across all scenarios
     all_sc_ok = True
     rep_status_parts = []
     rec_status_parts = []

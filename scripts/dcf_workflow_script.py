@@ -6,7 +6,7 @@ Extracts financial statements and US Treasury yields via yfinance (with SEC EDGA
 XBRL backfill for 5-yr historical revenue growth and deterministic offline fallback),
 computes Unlevered Free Cash Flow (UFCF_0 = OCF - |CapEx| + Interest * (1 - TaxRate)),
 derives bottom-up Bear/Base/Bull WACC and trimmed-average growth rates, runs a 5-year
-Unlevered DCF (reporting N/M under Option 8 when EV + Cash - Total Debt <= 0),
+Unlevered DCF (reporting N/M when EV + Cash - Total Debt <= 0),
 generates a source-linked Markdown valuation report (with an optional self-contained
 HTML version via --html-out), then automatically runs the independent verifier
 (scripts/dcf_verification_script.py) on the saved snapshot and fails loudly if the
@@ -28,7 +28,7 @@ from typing import Optional
 # --offline-snapshot path) so the skill stays fully general and every run's data
 # provenance is file-based and transparent.
 
-# Loosened ADVISORY growth bounds for the company historical trimmed-average path.
+# Suggested ADVISORY growth bounds for the company historical trimmed-average path.
 # These are NOT enforced clamps: raw trimmed-average Bear/Base/Bull rates are used as-is.
 # The bounds only trigger a visible FLAG in the report when a rate sits outside
 # sector-realistic ranges for regulated utilities, so the analyst sees that the
@@ -404,7 +404,7 @@ def _trailing_growth_trimmed_avg(inc, ticker_symbol: str = "",
 
 
 def _growth_advisory_flags(bear_g: float, base_g: float, bull_g: float) -> list:
-    """Advisory flags (NOT clamps) for scenario growth outside loosened suggested bounds.
+    """Advisory flags (NOT clamps) for scenario growth outside suggested advisory bounds.
 
     Applies to BOTH growth paths: the company historical trimmed-average path (Path A)
     and the Path B analyst/EIA/override path (raw values, Bear = Base - spread,
@@ -559,7 +559,7 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                 #    The chosen source and the raw input are stored in the snapshot
                 #    (earnings_g_raw / market_growth_base_raw / EIA band) so the verifier
                 #    can independently recompute the rule. Advisory flags fire in the
-                #    report when a rate leaves loosened suggested bounds; values are
+                #    report when a rate leaves suggested advisory bounds; values are
                 #    never rewritten.
                 earnings_g_raw = None
                 market_growth_base_raw = None
@@ -910,7 +910,7 @@ def build_sensitivity_table(snap: dict, calc: dict, wacc_grid_pp=None, g_term_gr
             ev = sum_pv_ufcf + pv_tv
             equity_val = ev + cash - debt
             if equity_val <= 0:
-                row.append("N/M")  # Option 8: EV + Cash - Total Debt <= 0
+                row.append("N/M")  # EV + Cash - Total Debt <= 0
             else:
                 row.append(round(equity_val / shares, 2))
         matrix.append(row)
@@ -1017,7 +1017,7 @@ def _fmt_usd(v: float) -> str:
 
 
 def _scenario_is_nm(r: dict) -> bool:
-    """True when a scenario has non-positive implied equity (Option 8: report N/M)."""
+    """True when a scenario has non-positive implied equity (report N/M)."""
     return bool(
         r.get("is_nm")
         or r.get("equity_negative")
@@ -1148,7 +1148,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     flag_lines = []
     if growth_flags:
         flag_lines.append(
-            "- **Growth Advisory Flags** (loosened suggested bounds: Base/Bear floor `-2.0%`, "
+            "- **Growth Advisory Flags** (suggested advisory bounds: Base/Bear floor `-2.0%`, "
             "Base/Bull ceiling `12.0%`, plus sample-size advisories when `n < 5`; values are **not** clamped — shown for review):"
         )
         flag_lines += [f"  - ⚠️ `{fl}`" for fl in growth_flags]

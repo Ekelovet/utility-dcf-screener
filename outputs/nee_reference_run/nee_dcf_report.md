@@ -9,7 +9,7 @@
 - **Institutional WACC Inputs:** Beta = `0.59` | NYU Stern Implied ERP = `4.50%` | Pre-tax Cost of Debt = `4.78%` | Effective Tax Rate = `10.00%`
 - **10-Year US Treasury (`^TNX`) Benchmarks:** Current = `4.93%` (Base) | 52W High = `5.36%` (Bear) | 52W Low = `3.96%` (Bull)
 - **5-Year UFCF Growth Assumptions:** Source = `Company historical revenue-growth trimmed average (Bear=bottom 3, Base=all 5, Bull=top 3)` | Bear/Base/Bull = `-2.12% / 10.11% / 22.56%` | Method/Spread = `Historical revenue-growth trimmed-average split (Bear=bottom k, Base=all n, Bull=top k)` | Historical YoY rates (n=5, series=revenue, sorted ascending, raw/unclamped): [-11.95%, -5.16%, 10.74%, 22.77%, 34.16%] | Trimmed-average (5-rate rule): Bear = mean(g_(1..3)) = -2.12% | Base = mean(g_(1..5)) = 10.11% | Bull = mean(g_(3..5)) = 22.56% | SEC EDGAR 10-K supplement (CIK 0000753308, us-gaap:RegulatedAndUnregulatedOperatingRevenue): backfilled 2021-12-31, 2020-12-31
-- **Growth Advisory Flags** (loosened suggested bounds: Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`, plus sample-size advisories when `n < 5`; values are **not** clamped — shown for review):
+- **Growth Advisory Flags** (suggested advisory bounds: Base/Bear floor `-2.0%`, Base/Bull ceiling `12.0%`, plus sample-size advisories when `n < 5`; values are **not** clamped — shown for review):
   - ⚠️ `Bear growth -2.12% is below the suggested -2% floor — deep-decline tail scenario`
   - ⚠️ `Bull growth 22.56% is above the suggested 12% ceiling — aggressive tail scenario`
 
