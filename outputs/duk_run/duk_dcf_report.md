@@ -39,4 +39,6 @@
 3. **Negative Equity Warning (Bear, Base):** The DCF Enterprise Value (`$87,874.01M`) does not cover Total Debt (`$90,869.00M`), producing non-positive intrinsic equity values. This typically reflects an elevated utility CapEx cycle (operating cash flow < capital expenditure) and/or conservative growth assumptions. Re-run with `--normalize-window 3` to smooth multi-year CapEx, or review growth and cost-of-debt assumptions.
 
 ## 6. Verification Status
-- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot data/duk_snapshot.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
+- The workflow automatically ran the independent verifier on the saved snapshot after this run. **Verification result (re-verified 2026-12-11): `[PASS] 0.00% discrepancy confirmed` across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price; Growth Provenance Check `[PASS]` (Bear/Base/Bull = 10.61% / 11.41% / 35.33%); verifier exit code 0.**
+- Non-fatal data-quality warnings (2): OCF/CapEx coverage = `0.89x < 1.0x` (Levered FCF negative — common in heavy utility CapEx cycles; consider `--normalize-window 3`); Bull growth `35.33%` outside the suggested advisory range [-2%, 12%].
+- Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot data/duk_snapshot.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
