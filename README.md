@@ -18,7 +18,8 @@ All paths and commands in this README are relative to the repository root:
 │   ├── data_dictionary.md                    # Complete snapshot field & formula definitions
 │   ├── duk_snapshot.json                     # Verified DUK 3-yr normalized snapshot (Case 1)
 │   ├── nee_fy2025_run.json                   # Verified NEE FY2025 reference snapshot (Case 2)
-│   └── ugi_snapshot.json                     # Verified UGI FY2026 fresh-case snapshot (Case 3)
+│   ├── ugi_snapshot.json                     # Verified UGI FY2026 fresh-case snapshot (Case 3)
+│   └── so_snapshot.json                      # Verified SO FY2025 WorkSwarm self-reproduction snapshot
 ├── scripts/
 │   ├── dcf_workflow_script.py                # Main UFCF / WACC / DCF engine & MD/HTML report writer
 │   ├── dcf_verification_script.py            # Independent §6 verifier (arithmetic, N/M iff, provenance)
@@ -41,9 +42,12 @@ All paths and commands in this README are relative to the repository root:
     │   ├── nee_dcf_report.md                 # NEE Markdown valuation report (Case 2)
     │   ├── nee_dcf_report.html               # NEE self-contained HTML valuation report
     │   └── nee_fy2025_replay.json            # Offline replay snapshot verifying reproducibility
-    └── ugi_run/
-        ├── ugi_dcf_report.md                 # UGI Markdown valuation report (Case 3)
-        └── ugi_dcf_report.html               # UGI self-contained HTML valuation report
+    ├── ugi_run/
+    │   ├── ugi_dcf_report.md                 # UGI Markdown valuation report (Case 3)
+    │   └── ugi_dcf_report.html               # UGI self-contained HTML valuation report
+    └── so_fresh_run/
+        ├── so_dcf_report.md                  # SO Markdown valuation report (WorkSwarm self-reproduction)
+        └── so_dcf_report.html                # SO self-contained HTML valuation report
 ```
 
 ---
@@ -268,6 +272,7 @@ Run all commands from the root of this repository. Activate your virtual environ
 | **4. Growth Provenance Check** (`DUK`, `NEE`, `UGI` snapshots) | Verifier recomputes trimmed-average Bear/Base/Bull directly from saved `historical_growth_series` (`yfinance` + SEC EDGAR 10-K) | Path A: Bear = mean(bottom 3), Base = mean(all 5), Bull = mean(top 3) | `DUK`: 3.62 / 6.78 / 9.47%, `NEE`: -2.12 / 10.11 / 22.56%, `UGI`: -10.44 / 1.09 / 12.12% (all `n=5`) recomputed `[PASS]` | **PASS** | Full 5-yr revenue series verified end-to-end across all three tickers with explicit SEC EDGAR CIK/tag/backfill provenance. |
 | **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001, beta = 0.0` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted (exit 1) with `[ERROR] Financial Constraint Violation in Base: WACC (0.0174) <= g_term (0.0200).` | **PASS** | Prevents negative or infinite terminal value outputs (see `evidence/ev4_constraint_halt.txt`). |
 | **6. `UGI` Fresh-Case Verification** (`data/ugi_snapshot.json`) | Live FY2026 run (2026-12-11, 3-yr normalized) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$724.54\text{M}$, $\text{WACC} = 7.2338\%$, $\text{EV} = \$13,558.73\text{M}$, $\text{Implied Equity} = \$6,825.73\text{M}$, $\text{Price} = \$31.81$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]`; `Bear=OK, Base=OK, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`2021–2026`); Base `$31.81` sits within `-2.27%` of market `$32.55` and `-23.34%` of Bank Mean `$41.50`. |
+| **7. `SO` Fresh WorkSwarm Self-Reproduction** (`data/so_snapshot.json`) | Fresh WorkSwarm conversation loading `SKILL.md` (plan → user approval → live 3-yr normalized run, 2026-12-11) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$1,487.01\text{M}$, $\text{WACC} = 5.1712\%$, $\text{EV} = \$61,497.38\text{M}$, $\text{Implied Equity} = -\$10,938.62\text{M}$, $\text{Price} = \text{N/M}$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]` (`n=5`); `Bear=N/M, Base=N/M, Bull=OK` (Bull `$56.58`) | **PASS** | Demonstrates end-to-end reusable skill invocation in a clean WorkSwarm chat; SEC EDGAR CIK `0000092122` backfilled `2021, 2020` (`0.30 / 7.57 / 15.83%`); Bear & Base cleanly report `N/M (EV < Debt)` with `CapEx > OCF` advisory flag. |
 
 **Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule directly from the snapshot's saved raw inputs (Path A trimmed averages from `historical_growth_series`, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
 
@@ -284,8 +289,8 @@ The `.txt` transcripts behind each card are stored alongside for easy re-verific
 
 **HTML presentation copies:** each committed Markdown report also has a self-contained HTML twin
 (`outputs/duk_run/duk_dcf_report.html`, `outputs/nee_reference_run/nee_dcf_report.html`,
-`outputs/ugi_run/ugi_dcf_report.html`), rendered from the same snapshots via `scripts/dcf_html_report.py`.
-They carry the identical figures as the README tables above (verified by the same `dcf_verification_script.py`
+`outputs/ugi_run/ugi_dcf_report.html`, and `outputs/so_fresh_run/so_dcf_report.html`), rendered from the same snapshots via `--html-out` / `scripts/dcf_html_report.py`.
+They carry the identical figures as the Markdown reports (verified by the same `dcf_verification_script.py`
 passes) and are meant as the presentable format for the submission package.
 
 ---
@@ -319,7 +324,7 @@ passes) and are meant as the presentable format for the submission package.
 | **Public GitHub URL + Exact Commit** | `https://github.com/YOUR_GITHUB_USERNAME/finance-ai-mini-demo/commit/YOUR_COMMIT_HASH` *(Update after pushing)* |
 | **Package Version** | `v1.1.0` |
 | **README Link to OpenJiuwen** | <https://github.com/openJiuwen-ai/jiuwenswarm> |
-| **Fresh-Run Case, Invocation & Verification** | Cases: NextEra Energy (`NEE`, 2026-12-11, FY2025) and UGI Corporation (`UGI`, 2026-12-11, FY2026); each executed via `utility-dcf-screener` (`--normalize-window 3`) and verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed` and 5-yr Revenue Growth Provenance `[PASS]`. Reference snapshots: `data/nee_fy2025_run.json` (Base `$71.36`) and `data/ugi_snapshot.json` (Base `$31.81`); reports under `outputs/nee_reference_run/` and `outputs/ugi_run/`. |
-| **Peer Reuse or Self-Reproduction** | Self-reproduction (executed in a fresh conversation; committed outputs under `outputs/duk_run/`, `outputs/nee_reference_run/`, and `outputs/ugi_run/`). |
+| **Fresh-Run Case, Invocation & Verification** | **Primary fresh WorkSwarm self-reproduction:** The Southern Company (`SO`, 2026-12-11, FY2025) — loaded `skills/utility-dcf-screener/SKILL.md` in a brand-new WorkSwarm conversation, proposed plan & awaited user approval, then executed `scripts/dcf_workflow_script.py --ticker SO --normalize-window 3 --snapshot-out data/so_snapshot.json --report-out outputs/so_fresh_run/so_dcf_report.md --html-out outputs/so_fresh_run/so_dcf_report.html`. Auto-verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed`, 5-yr Revenue Growth Provenance `[PASS]` (`n=5`, SEC EDGAR CIK `0000092122`), and `Bear=N/M, Base=N/M, Bull=OK` (Bull `$56.58`). Additional verified cases: `NEE` (`data/nee_fy2025_run.json`, Base `$71.36`) and `UGI` (`data/ugi_snapshot.json`, Base `$31.81`) under `outputs/nee_reference_run/` and `outputs/ugi_run/`. |
+| **Peer Reuse or Self-Reproduction** | **Self-reproduction** (executed in a fresh WorkSwarm conversation using the packaged `utility-dcf-screener` skill with a new ticker `SO` and new output folder `outputs/so_fresh_run/`; verified outputs committed alongside `duk_run/`, `nee_reference_run/`, and `ugi_run/`). |
 | **GitHub Publication Date** | Not yet published — local repo prepared; push to a public GitHub repository pending (update this row after pushing). |
 | **Optional Hub / PR Status** | Hub submission / upstream PR not attempted; the public GitHub package route is in progress (repo not yet pushed). |
