@@ -26,6 +26,9 @@ import tempfile
 # Allow importing the workflow module from this scripts/ directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dcf_workflow_script import (  # noqa: E402
+    _fmt_usd,
+    _nm_scenario_label,
+    _scenario_is_nm,
     build_sensitivity_table,
     compute_wacc_and_ufcf_dcf,
     write_html_report,
@@ -79,9 +82,10 @@ def main() -> int:
         return rc
 
     base = calc["scenarios"]["Base"]
+    base_price_str = _nm_scenario_label(base, snap["total_debt"]) if _scenario_is_nm(base) else _fmt_usd(float(base["intrinsic_price"]))
     print(f"[SUCCESS] Ticker: {snap['ticker']} | Snapshot: {args.snapshot} | Saved HTML: {args.html_out}")
-    print(f"[SUMMARY] UFCF_0: ${snap['ufcf_0']:,.2f}M | Base WACC: {base['wacc']*100:.2f}% | "
-          f"Base Intrinsic Price: ${base['intrinsic_price']:.2f}")
+    print(f"[SUMMARY] UFCF_0: {_fmt_usd(snap['ufcf_0'])}M | Base WACC: {base['wacc']*100:.2f}% | "
+          f"Base EV: {_fmt_usd(base['enterprise_value'])}M | Base Intrinsic Price: {base_price_str}")
     return 0
 
 

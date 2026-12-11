@@ -27,15 +27,18 @@ from typing import Optional
 # --offline-snapshot path) so the skill stays fully general and every run's data
 # provenance is file-based and transparent.
 
-# Loosened ADVISORY growth bounds for the company-trailing percentile path.
-# These are NOT enforced clamps: raw trailing P25/P50/P75 are used as-is. The
-# bounds only trigger a visible FLAG in the report when a rate sits outside
+# Loosened ADVISORY growth bounds for the company historical trimmed-average path.
+# These are NOT enforced clamps: raw trimmed-average Bear/Base/Bull rates are used as-is.
+# The bounds only trigger a visible FLAG in the report when a rate sits outside
 # sector-realistic ranges for regulated utilities, so the analyst sees that the
 # scenario growth is unusual instead of silently re-writing it.
-SUGGESTED_GROWTH_BASE_MIN = -0.02  # below: declining trailing median
-SUGGESTED_GROWTH_BASE_MAX = 0.12   # above: aggressive trailing median
+SUGGESTED_GROWTH_BASE_MIN = -0.02  # below: declining historical average
+SUGGESTED_GROWTH_BASE_MAX = 0.12   # above: aggressive historical average
 SUGGESTED_GROWTH_BEAR_MIN = -0.02  # below: deep-decline tail scenario
 SUGGESTED_GROWTH_BULL_MAX = 0.12   # above: aggressive tail scenario
+
+# Target number of historical YoY growth rates used for the trimmed-average split.
+HISTORICAL_GROWTH_TARGET_N = 5
 
 # US EIA AEO (Annual Energy Outlook) electricity retail sales growth band — the documented
 # public scenario anchor used when company trailing percentiles are unavailable:
@@ -72,25 +75,35 @@ def _avg_statement_line(frame, label: str, window: int) -> tuple:
     return sum(vals) / len(vals), len(vals)
 
 
-def _historical_growth_sigma(inc, window: int = 5) -> float:
+def _historical_growth_sigma(inc, max_rates: int = 5) -> float:
     """Standard deviation of trailing YoY revenue growth (decimal) from the income statement.
+    Checks 'Total Revenue' first, then 'Operating Revenue' (used by many utilities in yfinance).
     Returns 0.0 when fewer than 3 usable years exist. Used to size Bear/Bull scenario spreads."""
-    if inc is None or inc.empty or "Total Revenue" not in inc.index:
+    if inc is None or inc.empty:
+        return 0.0
+    rev_row = None
+    for candidate in ("Total Revenue", "Operating Revenue"):
+        if candidate in inc.index:
+            rev_row = candidate
+            break
+    if rev_row is None:
         return 0.0
     revs = []
-    for col in list(inc.columns)[:window]:
+    for col in list(inc.columns):
         try:
-            v = float(inc.loc["Total Revenue", col])
+            v = float(inc.loc[rev_row, col])
         except (KeyError, TypeError, ValueError):
             continue
         if v == v and v > 0:
             revs.append(v)
+        if len(revs) >= max_rates + 1:
+            break
     if len(revs) < 3:
         return 0.0
     # Columns are newest-first, so the forward YoY rate from year[i] (older) to year[i-1]
     # (newer) is newer/older - 1. Reversing the ratio here would flip the sign of a
     # steadily growing company's rates and corrupt the scenario growth distribution.
-    rates = [revs[i - 1] / revs[i] - 1.0 for i in range(1, len(revs)) if revs[i] > 0]
+    rates = [revs[i - 1] / revs[i] - 1.0 for i in range(1, len(revs)) if revs[i] > 0][:max_rates]
     if not rates:
         return 0.0
     if len(rates) < 2:
@@ -99,53 +112,115 @@ def _historical_growth_sigma(inc, window: int = 5) -> float:
     return statistics.stdev(rates)
 
 
-def _trailing_growth_percentiles(inc, window: int = 5):
-    """Company-specific trailing growth distribution from its own statements.
-    Prefers Net Income (earnings growth, the FCF proxy); falls back to Total Revenue.
-    Returns {series, p25, p50, p75, n} of trailing YoY growth rates, or None if
-    fewer than 2 usable YoY rates exist."""
+def compute_trimmed_growth_scenarios(rates: list) -> Optional[dict]:
+    """Compute Bear / Base / Bull growth rates via the trimmed-average method over up to 5
+    historical YoY growth rates, sorted ascending as g_(1) <= ... <= g_(n):
+
+      - When n = 5 (target):
+          Bear = mean(g_(1), g_(2), g_(3))  [bottom 3, inclusive of median g_(3)]
+          Base = mean(g_(1), g_(2), g_(3), g_(4), g_(5))  [all 5]
+          Bull = mean(g_(3), g_(4), g_(5))  [median, second-highest, highest]
+      - General clean split for n >= 2 with k = (n + 1) // 2 = ceil(n / 2):
+          Bear = mean(sorted[:k])
+          Base = mean(sorted)
+          Bull = mean(sorted[-k:])
+        For odd n (5 -> k=3, 3 -> k=2), Bear is the lower half inclusive of the median and
+        Bull is the upper half inclusive of the median. For even n (4 -> k=2, 2 -> k=1),
+        Bear is the lower half and Bull is the upper half. Monotonicity Bear <= Base <= Bull
+        always holds for any n >= 2 with no silent clamping.
+
+    Returns None when fewer than 2 valid rates exist.
+    """
+    clean = [float(r) for r in rates if r == r]
+    if len(clean) < 2:
+        return None
+    sorted_rates = sorted(clean)
+    n = len(sorted_rates)
+    k = (n + 1) // 2
+    bear = sum(sorted_rates[:k]) / k
+    base = sum(sorted_rates) / n
+    bull = sum(sorted_rates[-k:]) / k
+    return {
+        "rates_sorted": sorted_rates,
+        "n": n,
+        "k": k,
+        "bear": bear,
+        "base": base,
+        "bull": bull,
+    }
+
+
+def _trailing_growth_trimmed_avg(inc, max_rates: int = HISTORICAL_GROWTH_TARGET_N):
+    """Company-specific historical growth derivation from its own income statement.
+    Prefers Net Income (earnings growth, the FCF proxy); falls back to Total Revenue /
+    Operating Revenue. Collects up to `max_rates` (5) most recent valid YoY growth rates
+    and computes Bear/Base/Bull via `compute_trimmed_growth_scenarios`.
+    Returns a dict including the raw historical series for snapshot provenance, or None
+    if fewer than 2 usable YoY rates exist."""
     if inc is None or inc.empty:
         return None
-    for row_name, series_name in (("Net Income", "earnings"), ("Total Revenue", "revenue")):
+    candidates = (
+        ("Net Income", "earnings"),
+        ("Total Revenue", "revenue"),
+        ("Operating Revenue", "revenue"),
+    )
+    for row_name, series_name in candidates:
         if row_name not in inc.index:
             continue
         vals = []
-        for col in list(inc.columns)[:window]:
+        periods = []
+        for col in list(inc.columns):
             try:
                 v = float(inc.loc[row_name, col])
             except (KeyError, TypeError, ValueError):
                 continue
             if v == v and v > 0:
                 vals.append(v)
+                periods.append(str(col)[:10])
+            if len(vals) >= max_rates + 1:
+                break
         if len(vals) < 3:
             continue
-        # Columns are newest-first; forward YoY from year[i] (older) to year[i-1]
-        # (newer) is newer/older - 1. The reversed ratio would flip the sign of a
-        # steadily growing company's rates and corrupt the scenario growth distribution.
-        rates = [vals[i - 1] / vals[i] - 1.0 for i in range(1, len(vals)) if vals[i] > 0]
-        rates = [r for r in rates if r == r]
-        if len(rates) < 2:
+        # Columns are newest-first; forward YoY from vals[i] (older) to vals[i-1] (newer)
+        # is newer/older - 1. Reversing would flip the sign of a growing company's rates.
+        rates = []
+        rate_periods = []
+        for i in range(1, len(vals)):
+            if vals[i] > 0:
+                r = vals[i - 1] / vals[i] - 1.0
+                if r == r:
+                    rates.append(float(r))
+                    rate_periods.append(f"{periods[i]}->{periods[i - 1]}")
+        rates = rates[:max_rates]
+        rate_periods = rate_periods[:max_rates]
+        trimmed = compute_trimmed_growth_scenarios(rates)
+        if trimmed is None:
             continue
-        import numpy as np
-        p25, p50, p75 = np.percentile(rates, [25, 50, 75])
-        return {"series": series_name, "p25": float(p25), "p50": float(p50),
-                "p75": float(p75), "n": len(rates)}
+        return {
+            "series": series_name,
+            "statement_line": row_name,
+            "method": "trimmed_average",
+            "expected_n": max_rates,
+            "rates_chronological": rates,
+            "rate_periods": rate_periods,
+            **trimmed,
+        }
     return None
 
 
 def _growth_advisory_flags(bear_g: float, base_g: float, bull_g: float) -> list:
     """Advisory flags (NOT clamps) for scenario growth outside loosened suggested bounds.
 
-    Applies to BOTH growth paths: the company-trailing percentile path (raw P25/P50/P75)
+    Applies to BOTH growth paths: the company historical trimmed-average path (Path A)
     and the Path B analyst/EIA/override path (raw values, Bear = Base - spread,
     Bull = Base + spread). The bounds only *flag* unusual rates in the report so the
     analyst can review them; values are never rewritten.
     """
     flags = []
     if base_g < SUGGESTED_GROWTH_BASE_MIN:
-        flags.append(f"Base growth {base_g*100:.2f}% is below the suggested {SUGGESTED_GROWTH_BASE_MIN*100:.0f}% floor — declining trailing median; check negative-equity risk")
+        flags.append(f"Base growth {base_g*100:.2f}% is below the suggested {SUGGESTED_GROWTH_BASE_MIN*100:.0f}% floor — declining historical average; check negative-equity risk")
     elif base_g > SUGGESTED_GROWTH_BASE_MAX:
-        flags.append(f"Base growth {base_g*100:.2f}% is above the suggested {SUGGESTED_GROWTH_BASE_MAX*100:.0f}% ceiling — aggressive trailing median; review sustainability")
+        flags.append(f"Base growth {base_g*100:.2f}% is above the suggested {SUGGESTED_GROWTH_BASE_MAX*100:.0f}% ceiling — aggressive historical average; review sustainability")
     if bear_g < SUGGESTED_GROWTH_BEAR_MIN:
         flags.append(f"Bear growth {bear_g*100:.2f}% is below the suggested {SUGGESTED_GROWTH_BEAR_MIN*100:.0f}% floor — deep-decline tail scenario")
     if bull_g > SUGGESTED_GROWTH_BULL_MAX:
@@ -161,8 +236,10 @@ def _growth_label(source: str) -> str:
         "analyst_earnings_growth_yfinance": "Analyst estimated earnings growth (yfinance, raw/unclamped)",
         "eia_aeo_market_growth_fallback": "US EIA AEO Reference-case electricity-demand anchor (~1.3%, unclamped)",
         "explicit_market_growth_override": "Explicit market-growth override (raw, unclamped)",
-        "trailing_earnings_growth_median": "Company trailing 5-yr earnings-growth median",
-        "trailing_revenue_growth_median": "Company trailing 5-yr revenue-growth median (fallback)",
+        "trailing_earnings_growth_trimmed_avg": "Company historical earnings-growth trimmed average (Bear=bottom 3, Base=all 5, Bull=top 3)",
+        "trailing_revenue_growth_trimmed_avg": "Company historical revenue-growth trimmed average (fallback; Bear=bottom 3, Base=all 5, Bull=top 3)",
+        "trailing_earnings_growth_median": "Company trailing 5-yr earnings-growth median (legacy snapshot)",
+        "trailing_revenue_growth_median": "Company trailing 5-yr revenue-growth median (legacy fallback)",
         "analyst_consensus_yfinance": "Analyst consensus growth (yfinance)",
         "verified_snapshot": "Verified saved snapshot",
     }.get(source, f"Saved/given source ({source})")
@@ -174,8 +251,10 @@ def _spread_label(source: str) -> str:
         return "Saved snapshot (source not recorded)"
     return {
         "historical_revenue_growth_sigma": "Historical revenue-growth volatility (5-yr, raw/unclamped)",
-        "trailing_earnings_growth_percentiles": "Company trailing 5-yr earnings-growth percentiles (P25/P75)",
-        "trailing_revenue_growth_percentiles": "Company trailing 5-yr revenue-growth percentiles (P25/P75, fallback)",
+        "trailing_earnings_growth_trimmed_avg": "Historical earnings-growth trimmed-average split (Bear=bottom k, Base=all n, Bull=top k)",
+        "trailing_revenue_growth_trimmed_avg": "Historical revenue-growth trimmed-average split (fallback; Bear=bottom k, Base=all n, Bull=top k)",
+        "trailing_earnings_growth_percentiles": "Company trailing 5-yr earnings-growth percentiles (P25/P75, legacy)",
+        "trailing_revenue_growth_percentiles": "Company trailing 5-yr revenue-growth percentiles (P25/P75, legacy fallback)",
         "explicit_spread_override": "Explicit spread override (raw, unclamped)",
         "eia_aeo_band_default": "US EIA AEO Low/Reference/High band (0.9%–1.6%; default half-width 0.35pp)",
         "fixed_default_150bp": "Fixed default 1.50pp (legacy snapshot)",
@@ -310,19 +389,30 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                         base_g = EIA_AEO_GROWTH_REFERENCE
                         growth_source = "eia_aeo_market_growth_fallback"
 
-                # 6b. Bear/Base/Bull growth: company trailing percentiles when available
-                #     (Base = median, Bear = P25, Bull = P75, raw/unclamped), otherwise a
-                #     +/- spread around Base. The spread chain is:
+                # 6b. Bear/Base/Bull growth: company historical trimmed-average method over
+                #     up to 5 sorted YoY growth rates g_(1) <= ... <= g_(n) when available:
+                #       n = 5: Bear = mean(g_(1..3)), Base = mean(g_(1..5)), Bull = mean(g_(3..5))
+                #       2 <= n < 5: clean conceptual split with k = (n + 1) // 2:
+                #         Bear = mean(bottom k), Base = mean(all n), Bull = mean(top k),
+                #         plus an explicit advisory warning stating exact sample size n.
+                #     Otherwise (or with explicit --market-growth-base override), fall back
+                #     to Path B (+/- spread around Base):
                 #       1) explicit --growth-spread override (used as given, no clamp),
                 #       2) historical revenue-growth sigma (raw, NOT capped),
                 #       3) US EIA AEO Low/Reference/High band default (0.9%-1.6% ->
-                #          half-width 0.35pp), replacing the old fixed 1.50pp default.
+                #          half-width 0.35pp).
                 #     No Bear floor / Bull cap: bear = base - spread, bull = base + spread.
                 hist_sigma = _historical_growth_sigma(inc)
-                pcts = _trailing_growth_percentiles(inc)
+                hist_growth = _trailing_growth_trimmed_avg(inc)
                 growth_flags = []
                 spread = None
-                if market_growth_base is not None or pcts is None:
+                if market_growth_base is not None or hist_growth is None:
+                    if hist_growth is None and market_growth_base is None:
+                        growth_flags.append(
+                            "Sample-size advisory: fewer than 2 valid historical YoY earnings/revenue "
+                            "growth rates available — fell back explicitly to Path B "
+                            f"({growth_source}) without silent clamping"
+                        )
                     if growth_spread is not None:
                         spread = growth_spread
                         spread_source = "explicit_spread_override"
@@ -346,14 +436,23 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                     bull_g = base_g + spread
                     growth_flags += _growth_advisory_flags(bear_g, base_g, bull_g)
                 else:
-                    # Strict guardrails REMOVED: raw trailing percentiles as-is
-                    # (Base = median, Bear = P25, Bull = P75). Advisory flags only.
-                    base_g = pcts["p50"]
-                    bear_g = pcts["p25"]
-                    bull_g = pcts["p75"]
-                    growth_source = f"trailing_{pcts['series']}_growth_median"
-                    spread_source = f"trailing_{pcts['series']}_growth_percentiles"
-                    growth_flags = _growth_advisory_flags(bear_g, base_g, bull_g)
+                    # Raw trimmed-average Bear/Base/Bull from saved historical YoY rates
+                    # with NO enforced clamps. Advisory flags only.
+                    bear_g = hist_growth["bear"]
+                    base_g = hist_growth["base"]
+                    bull_g = hist_growth["bull"]
+                    growth_source = f"trailing_{hist_growth['series']}_growth_trimmed_avg"
+                    spread_source = f"trailing_{hist_growth['series']}_growth_trimmed_avg"
+                    if hist_growth["n"] < HISTORICAL_GROWTH_TARGET_N:
+                        k = hist_growth["k"]
+                        n = hist_growth["n"]
+                        growth_flags.append(
+                            f"Sample-size advisory: only n={n} of {HISTORICAL_GROWTH_TARGET_N} "
+                            f"valid historical YoY {hist_growth['series']} growth rates available; "
+                            f"applied trimmed-average split with k={k} (Bear=mean of bottom {k}, "
+                            f"Base=mean of all {n}, Bull=mean of top {k}) — no silent clamping"
+                        )
+                    growth_flags += _growth_advisory_flags(bear_g, base_g, bull_g)
 
                 price_raw = info.get("currentPrice") or info.get("regularMarketPrice")
                 if not price_raw or price_raw != price_raw:
@@ -381,7 +480,7 @@ def extract_live_or_fallback(ticker_symbol: str, force_offline: bool = False,
                     "growth_source": growth_source,
                     "spread_source": spread_source,
                     "historical_growth_sigma": round(hist_sigma, 4),
-                    "growth_percentiles": pcts,
+                    "historical_growth_series": hist_growth,
                     "growth_flags": growth_flags,
                     "earnings_g_raw": earnings_g_raw,
                     "market_growth_base_raw": market_growth_base_raw,
@@ -532,13 +631,21 @@ def compute_wacc_and_ufcf_dcf(snap: dict) -> dict:
         pv_tv = tv_5 / ((1.0 + wacc) ** 5)
 
         ev = sum_pv_ufcf + pv_tv
-        equity_val = ev + snap["cash"] - snap["total_debt"]
-        intrinsic_price = equity_val / snap["shares_outstanding"]
+        implied_equity = ev + snap["cash"] - snap["total_debt"]
+        is_nm = implied_equity <= 0
+        raw_intrinsic_price = implied_equity / snap["shares_outstanding"]
+        price_status = "N/M" if is_nm else "OK"
 
-        upside_vs_market_pct = ((intrinsic_price / snap["current_price"]) - 1.0) * 100.0
-        gap_vs_bank_pct = ((intrinsic_price / bank_target) - 1.0) * 100.0
-        verdict = "Undervalued" if intrinsic_price >= snap["current_price"] else "Overvalued"
-        equity_negative = equity_val <= 0
+        if is_nm:
+            reported_price = "N/M"
+            upside_vs_market_pct = None
+            gap_vs_bank_pct = None
+            verdict = "N/M (EV < Debt)" if ev < snap["total_debt"] else "N/M (EV + Cash <= Debt)"
+        else:
+            reported_price = raw_intrinsic_price
+            upside_vs_market_pct = ((raw_intrinsic_price / snap["current_price"]) - 1.0) * 100.0
+            gap_vs_bank_pct = ((raw_intrinsic_price / bank_target) - 1.0) * 100.0
+            verdict = "Undervalued" if raw_intrinsic_price >= snap["current_price"] else "Overvalued"
 
         results[name] = {
             "rf": rf,
@@ -553,9 +660,14 @@ def compute_wacc_and_ufcf_dcf(snap: dict) -> dict:
             "tv_5": tv_5,
             "pv_tv": pv_tv,
             "enterprise_value": ev,
-            "equity_value": equity_val,
-            "equity_negative": equity_negative,
-            "intrinsic_price": intrinsic_price,
+            "equity_value": implied_equity,
+            "implied_equity": implied_equity,
+            "equity_negative": is_nm,
+            "is_nm": is_nm,
+            "price_status": price_status,
+            "raw_intrinsic_price": raw_intrinsic_price,
+            "intrinsic_price": reported_price,
+            "reported_price": reported_price,
             "bank_target": bank_target,
             "bank_label": bank_label,
             "upside_vs_market_pct": upside_vs_market_pct,
@@ -570,7 +682,8 @@ def build_sensitivity_table(snap: dict, calc: dict, wacc_grid_pp=None, g_term_gr
     """Builds a WACC x terminal-growth sensitivity grid of intrinsic share price.
 
     Uses the Base-scenario 5-yr UFCF growth and UFCF_0 as fixed inputs, then varies
-    WACC (rows) and terminal growth g (columns). Cells are DCF intrinsic prices ($).
+    WACC (rows) and terminal growth g (columns). Cells are DCF intrinsic prices ($),
+    None when WACC <= terminal g, or 'N/M' when EV + Cash - Total Debt <= 0.
     Returns grid labels plus the matrix, with the Base (WACC, g) cell marked.
     """
     base = calc["scenarios"]["Base"]
@@ -604,7 +717,10 @@ def build_sensitivity_table(snap: dict, calc: dict, wacc_grid_pp=None, g_term_gr
             pv_tv = tv_5 / ((1.0 + wacc) ** 5)
             ev = sum_pv_ufcf + pv_tv
             equity_val = ev + cash - debt
-            row.append(round(equity_val / shares, 2))
+            if equity_val <= 0:
+                row.append("N/M")  # Option 8: EV + Cash - Total Debt <= 0
+            else:
+                row.append(round(equity_val / shares, 2))
         matrix.append(row)
 
     return {
@@ -703,6 +819,111 @@ def _verification_html(verification: dict, snapshot_path: str) -> str:
     return "".join(parts)
 
 
+def _fmt_usd(v: float) -> str:
+    """Format a USD dollar figure cleanly (e.g., $1,768.22 or -$2,749.99)."""
+    return f"-${abs(v):,.2f}" if v < 0 else f"${v:,.2f}"
+
+
+def _scenario_is_nm(r: dict) -> bool:
+    """True when a scenario has non-positive implied equity (Option 8: report N/M)."""
+    return bool(
+        r.get("is_nm")
+        or r.get("equity_negative")
+        or r.get("price_status") == "N/M"
+        or r.get("reported_price") == "N/M"
+        or r.get("intrinsic_price") == "N/M"
+    )
+
+
+def _nm_scenario_label(r: dict, total_debt: float) -> str:
+    """Compact display label for an N/M scenario price cell."""
+    return "N/M (EV < Debt)" if float(r["enterprise_value"]) < float(total_debt) else "N/M (EV + Cash <= Debt)"
+
+
+def _nm_advisory_details(snap: dict, sc: dict) -> Optional[dict]:
+    """Build structured advisory text when any scenario has EV + Cash - Total Debt <= 0.
+    Cites exact EV vs. Total Debt figures and explicitly notes if elevated CapEx
+    (CapEx > OCF) is depressing UFCF_0 and terminal value."""
+    nm_scenarios = [n for n in ["Bear", "Base", "Bull"] if _scenario_is_nm(sc[n])]
+    if not nm_scenarios:
+        return None
+    cash = float(snap["cash"])
+    debt = float(snap["total_debt"])
+    ocf = float(snap["operating_cash_flow"])
+    capex = float(snap["capex"])
+    lfcf = float(snap["levered_fcf_0"])
+    ufcf_0 = float(snap["ufcf_0"])
+    bridges = []
+    for n in nm_scenarios:
+        r = sc[n]
+        ev = float(r["enterprise_value"])
+        eq = float(r.get("implied_equity", r["equity_value"]))
+        bridges.append(
+            f"{n}: EV {_fmt_usd(ev)}M + Cash {_fmt_usd(cash)}M − Total Debt {_fmt_usd(debt)}M "
+            f"= Implied Equity {_fmt_usd(eq)}M (<= 0)"
+        )
+    capex_elevated = capex > ocf
+    if capex_elevated:
+        capex_note = (
+            f"Elevated CapEx (CapEx {_fmt_usd(capex)}M > OCF {_fmt_usd(ocf)}M; "
+            f"Levered FCF = {_fmt_usd(lfcf)}M) is depressing baseline UFCF_0 ({_fmt_usd(ufcf_0)}M) "
+            "and Year 5 Terminal Value."
+        )
+    else:
+        capex_note = (
+            f"Under the affected scenario's WACC and growth assumptions, implied Enterprise Value plus "
+            f"Cash ({_fmt_usd(cash)}M) does not cover Total Debt ({_fmt_usd(debt)}M)."
+        )
+    policy_note = (
+        "Intrinsic Share Price, Implied Upside/Downside, and Gap vs. Bank are reported as N/M "
+        "(rather than clamping equity to $0.00 or publishing a negative share price); exact raw EV "
+        "and Implied Equity figures are preserved in the JSON snapshot. Re-run with "
+        "--normalize-window 3 to smooth multi-year CapEx, or review growth and cost-of-debt assumptions."
+    )
+    return {
+        "scenarios": nm_scenarios,
+        "bridges": bridges,
+        "capex_elevated": capex_elevated,
+        "capex_note": capex_note,
+        "policy_note": policy_note,
+    }
+
+
+def _hist_growth_provenance_text(snap: dict) -> str:
+    """Plain-text summary of the saved historical growth series (trimmed average or legacy)."""
+    hist = snap.get("historical_growth_series")
+    if hist and hist.get("rates_sorted"):
+        sorted_str = ", ".join(f"{float(r)*100:.2f}%" for r in hist["rates_sorted"])
+        n = int(hist["n"])
+        k = int(hist["k"])
+        exp_n = int(hist.get("expected_n", HISTORICAL_GROWTH_TARGET_N))
+        series = hist.get("series", "earnings")
+        sample_desc = f"n={n}" if n == exp_n else f"n={n} of {exp_n}"
+        if n == 5 and k == 3:
+            formula_desc = (
+                f"Trimmed-average (5-rate rule): Bear = mean(g_(1..3)) = {float(hist['bear'])*100:.2f}% | "
+                f"Base = mean(g_(1..5)) = {float(hist['base'])*100:.2f}% | "
+                f"Bull = mean(g_(3..5)) = {float(hist['bull'])*100:.2f}%"
+            )
+        else:
+            formula_desc = (
+                f"Trimmed-average split (k={k}): Bear = mean(bottom {k}) = {float(hist['bear'])*100:.2f}% | "
+                f"Base = mean(all {n}) = {float(hist['base'])*100:.2f}% | "
+                f"Bull = mean(top {k}) = {float(hist['bull'])*100:.2f}%"
+            )
+        return (
+            f"Historical YoY rates ({sample_desc}, series={series}, sorted ascending, raw/unclamped): "
+            f"[{sorted_str}] | {formula_desc}"
+        )
+    pcts = snap.get("growth_percentiles")
+    if pcts:
+        return (
+            f"Trailing rates (n={pcts['n']}, series={pcts['series']}, legacy P25/P50/P75): "
+            f"P25 = {pcts['p25']*100:.2f}% | median = {pcts['p50']*100:.2f}% | P75 = {pcts['p75']*100:.2f}%"
+        )
+    return ""
+
+
 def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_path: str,
                           sensitivity: dict = None, verification: dict = None) -> None:
     """Writes the 1-page baseline PE / Unlevered DCF valuation report in Markdown."""
@@ -712,7 +933,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     growth_line = (
         f"- **5-Year UFCF Growth Assumptions:** Source = `{_growth_label(snap.get('growth_source'))}` | "
         f"Bear/Base/Bull = `{snap['growth_5yr_bear']*100:.2f}% / {snap['growth_5yr_base']*100:.2f}% / {snap['growth_5yr_bull']*100:.2f}%` | "
-        f"Spread = `{_spread_label(snap.get('spread_source'))}`"
+        f"Method/Spread = `{_spread_label(snap.get('spread_source'))}`"
     )
     prov_bits = []
     if snap.get("earnings_g_raw") is not None:
@@ -723,19 +944,15 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         prov_bits.append(f"applied spread = {float(snap['growth_spread_applied'])*100:.2f}pp")
     if prov_bits:
         growth_line += " | Provenance: " + "; ".join(prov_bits)
-    pcts = snap.get("growth_percentiles")
-    if pcts:
-        # Comment on what rate is used: the company's own raw trailing percentiles.
-        growth_line += (
-            f" | Trailing rates (n={pcts['n']}, series=`{pcts['series']}`, raw/unclamped): "
-            f"P25 = `{pcts['p25']*100:.2f}%` | median = `{pcts['p50']*100:.2f}%` | P75 = `{pcts['p75']*100:.2f}%`"
-        )
+    hist_prov = _hist_growth_provenance_text(snap)
+    if hist_prov:
+        growth_line += f" | {hist_prov}"
     growth_flags = snap.get("growth_flags") or []
     flag_lines = []
     if growth_flags:
         flag_lines.append(
             "- **Growth Advisory Flags** (loosened suggested bounds: Base/Bear floor `-2.0%`, "
-            "Base/Bull ceiling `12.0%`; values are **not** clamped — shown for review):"
+            "Base/Bull ceiling `12.0%`, plus sample-size advisories when `n < 5`; values are **not** clamped — shown for review):"
         )
         flag_lines += [f"  - ⚠️ `{fl}`" for fl in growth_flags]
 
@@ -778,8 +995,8 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         f"- **Data Source Mode:** `{snap['source_mode']}`",
         f"- **Statement Basis:** `{snap.get('statement_basis', 'verified FY2025 snapshot')}` | Fiscal Period `{snap['fiscal_period']}` | Retrieved `{snap['retrieval_timestamp']}`",
         f"- **Saved Audit Snapshot:** `{snapshot_path}` ({snap['currency']})",
-        f"- **Unlevered Free Cash Flow (UFCF_0) Derivation:** Operating Cash Flow (`${snap['operating_cash_flow']:,.2f}M`) - CapEx (`${snap['capex']:,.2f}M`) = Levered FCF (`${snap['levered_fcf_0']:,.2f}M`) + After-Tax Interest Add-Back (`${snap['after_tax_interest_addback']:,.2f}M`) = **Baseline UFCF_0 = `${snap['ufcf_0']:,.2f}M`**",
-        f"- **Balance Sheet & Capital Structure:** Cash = `${snap['cash']:,.2f}M` | Total Debt = `${snap['total_debt']:,.2f}M` ({w['w_d']*100:.1f}% weight) | Market Cap = `${snap['market_cap']:,.2f}M` ({w['w_e']*100:.1f}% weight) | Diluted Shares = `{snap['shares_outstanding']:,.2f}M`",
+        f"- **Unlevered Free Cash Flow (UFCF_0) Derivation:** Operating Cash Flow (`{_fmt_usd(snap['operating_cash_flow'])}M`) - CapEx (`{_fmt_usd(snap['capex'])}M`) = Levered FCF (`{_fmt_usd(snap['levered_fcf_0'])}M`) + After-Tax Interest Add-Back (`{_fmt_usd(snap['after_tax_interest_addback'])}M`) = **Baseline UFCF_0 = `{_fmt_usd(snap['ufcf_0'])}M`**",
+        f"- **Balance Sheet & Capital Structure:** Cash = `{_fmt_usd(snap['cash'])}M` | Total Debt = `{_fmt_usd(snap['total_debt'])}M` ({w['w_d']*100:.1f}% weight) | Market Cap = `{_fmt_usd(snap['market_cap'])}M` ({w['w_e']*100:.1f}% weight) | Diluted Shares = `{snap['shares_outstanding']:,.2f}M`",
         f"- **Institutional WACC Inputs:** Beta = `{snap['beta']:.2f}` | NYU Stern Implied ERP = `{snap['erp_damodaran']*100:.2f}%` | Pre-tax Cost of Debt = `{w['kd_pretax']*100:.2f}%` | Effective Tax Rate = `{snap['effective_tax_rate']*100:.2f}%`",
         f"- **10-Year US Treasury (`^TNX`) Benchmarks:** Current = `{snap['tnx_current']*100:.2f}%` (Base) | 52W High = `{snap['tnx_52w_high']*100:.2f}%` (Bear) | 52W Low = `{snap['tnx_52w_low']*100:.2f}%` (Bull)",
         growth_line,
@@ -787,16 +1004,34 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         *fallback_lines,
         "",
         "## 2. Derived Scenario Assumptions & Unlevered DCF Output Table",
-        "| Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal g (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict | Wall Street Bank Target ($) | Gap vs. Bank (%) |",
+        "| Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal g (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict / Implied Upside | Wall Street Bank Target ($) | Gap vs. Bank (%) |",
         "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
 
     for name in ["Bear", "Base", "Bull"]:
         r = sc[name]
+        if _scenario_is_nm(r):
+            nm_lbl = _nm_scenario_label(r, snap["total_debt"])
+            price_cell = f"**{nm_lbl}**"
+            verdict_cell = "N/M"
+            gap_cell = "N/M"
+        else:
+            price_cell = f"**{_fmt_usd(float(r['intrinsic_price']))}**"
+            verdict_cell = f"{r['verdict']} ({r['upside_vs_market_pct']:+.2f}%)"
+            gap_cell = f"{r['gap_vs_bank_pct']:+.2f}%"
         lines.append(
             f"| **{name}** | {r['wacc']*100:.2f}% | {r['g_5yr']*100:.2f}% | {r['g_term']*100:.2f}% | "
-            f"${r['enterprise_value']:,.2f} | **${r['intrinsic_price']:.2f}** | ${snap['current_price']:.2f} | "
-            f"{r['verdict']} ({r['upside_vs_market_pct']:+.2f}%) | ${r['bank_target']:.2f} ({r['bank_label']}) | {r['gap_vs_bank_pct']:+.2f}% |"
+            f"{_fmt_usd(r['enterprise_value'])} | {price_cell} | {_fmt_usd(snap['current_price'])} | "
+            f"{verdict_cell} | {_fmt_usd(r['bank_target'])} ({r['bank_label']}) | {gap_cell} |"
+        )
+
+    nm_adv = _nm_advisory_details(snap, sc)
+    if nm_adv:
+        lines.append("")
+        lines.append(
+            f"- ⚠️ **Equity Bridge Advisory Flag (`N/M` in {', '.join(nm_adv['scenarios'])}):** "
+            + " | ".join(nm_adv["bridges"])
+            + f". {nm_adv['capex_note']} {nm_adv['policy_note']}"
         )
 
     # Section 3: WACC x Terminal-Growth Sensitivity Table (intrinsic price)
@@ -804,7 +1039,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
         lines.extend([
             "",
             "## 3. Sensitivity Analysis (Intrinsic Price vs. WACC & Terminal Growth)",
-            f"- **Fixed Inputs:** Base-scenario 5-Yr UFCF Growth = `{sensitivity['base_g_5yr']*100:.2f}%`, UFCF_0 = `${snap['ufcf_0']:,.2f}M`, Cash = `${snap['cash']:,.2f}M`, Total Debt = `${snap['total_debt']:,.2f}M`, Shares = `{snap['shares_outstanding']:,.2f}M`. Base WACC = `{sensitivity['base_wacc']*100:.2f}%`. Cells are DCF intrinsic prices ($); the Base (WACC, 2.00% g) cell is **bolded**. `N/M` = invalid (WACC ≤ terminal g).",
+            f"- **Fixed Inputs:** Base-scenario 5-Yr UFCF Growth = `{sensitivity['base_g_5yr']*100:.2f}%`, UFCF_0 = `{_fmt_usd(snap['ufcf_0'])}M`, Cash = `{_fmt_usd(snap['cash'])}M`, Total Debt = `{_fmt_usd(snap['total_debt'])}M`, Shares = `{snap['shares_outstanding']:,.2f}M`. Base WACC = `{sensitivity['base_wacc']*100:.2f}%`. Cells are DCF intrinsic prices ($); the Base (WACC, 2.00% g) cell is **bolded**. `N/M` = not meaningful (`WACC ≤ terminal g`, or `EV + Cash − Total Debt ≤ 0`).",
         ])
         g_labels = sensitivity["g_term_labels"]
         header = "| WACC (pp vs Base) | " + " | ".join(f"g = {g*100:.1f}%" for g in g_labels) + " |"
@@ -816,33 +1051,44 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
             cells = []
             for j, val in enumerate(row):
                 is_base = (i == sensitivity["base_wacc_idx"] and j == sensitivity["base_g_term_idx"])
-                if val is None:
-                    cells.append("N/M")
+                is_cell_nm = (val is None or val == "N/M" or (isinstance(val, (int, float)) and val <= 0))
+                if is_cell_nm:
+                    cells.append("**N/M**" if is_base else "N/M")
                 elif is_base:
-                    cells.append(f"**${val:.2f}**")
+                    cells.append(f"**{_fmt_usd(float(val))}**")
                 else:
-                    cells.append(f"${val:.2f}")
+                    cells.append(_fmt_usd(float(val)))
             lines.append(f"| **{pp:+.2f}pp** | " + " | ".join(cells) + " |")
 
     base = sc["Base"]
+    if _scenario_is_nm(base):
+        base_eq = float(base.get("implied_equity", base["equity_value"]))
+        base_nm_lbl = _nm_scenario_label(base, snap["total_debt"])
+        s4_md = [
+            f"- **Base Case Valuation vs. Market:** Using true Unlevered Free Cash Flow (`UFCF_0 = {_fmt_usd(snap['ufcf_0'])}M`), a derived Base WACC of `{base['wacc']*100:.2f}%`, and 5-year growth of `{base['g_5yr']*100:.2f}%`, {snap['ticker']}'s Base Enterprise Value is **{_fmt_usd(base['enterprise_value'])}M**. After adding Cash (`{_fmt_usd(snap['cash'])}M`) and deducting Total Debt (`{_fmt_usd(snap['total_debt'])}M`), raw Implied Equity is `{_fmt_usd(base_eq)}M` (`<= 0`), so Intrinsic Share Price and Implied Upside/Downside vs. the current market price (**{_fmt_usd(snap['current_price'])}**) are reported as **{base_nm_lbl}** rather than a negative share price.",
+            f"- **Comparison with Wall Street Bank Targets:** Because Base Implied Equity is non-positive (Intrinsic Share Price = **N/M**), the percentage gap vs. the Wall Street Bank Consensus Mean Target (**{_fmt_usd(base['bank_target'])}**) is reported as **N/M**. Adding back after-tax interest (`{_fmt_usd(snap['after_tax_interest_addback'])}M`) avoids double-counting debt service when Total Debt (`{_fmt_usd(snap['total_debt'])}M`) is deducted in the Enterprise-to-Equity bridge.",
+        ]
+    else:
+        s4_md = [
+            f"- **Base Case Valuation vs. Market:** Using true Unlevered Free Cash Flow (`UFCF_0 = {_fmt_usd(snap['ufcf_0'])}M`), a derived Base WACC of `{base['wacc']*100:.2f}%`, and 5-year growth of `{base['g_5yr']*100:.2f}%`, {snap['ticker']}'s intrinsic share price is **{_fmt_usd(float(base['intrinsic_price']))}** compared to the current market price of **{_fmt_usd(snap['current_price'])}** ({base['verdict']} by `{base['upside_vs_market_pct']:+.2f}%`).",
+            f"- **Comparison with Wall Street Bank Targets:** The Base Unlevered DCF value of **{_fmt_usd(float(base['intrinsic_price']))}** is within `{base['gap_vs_bank_pct']:+.2f}%` of the Wall Street Bank Consensus Mean Target (**{_fmt_usd(base['bank_target'])}**). Adding back after-tax interest (`{_fmt_usd(snap['after_tax_interest_addback'])}M`) avoids double-counting debt service when Total Debt (`{_fmt_usd(snap['total_debt'])}M`) is deducted in the Enterprise-to-Equity bridge.",
+        ]
+
     lines.extend([
         "",
         "## 4. Analytical Observation & Benchmark Comparison",
-        f"- **Base Case Valuation vs. Market:** Using true Unlevered Free Cash Flow (`UFCF_0 = ${snap['ufcf_0']:,.2f}M`), a derived Base WACC of `{base['wacc']*100:.2f}%`, and 5-year growth of `{base['g_5yr']*100:.2f}%`, {snap['ticker']}'s intrinsic share price is **${base['intrinsic_price']:.2f}** compared to the current market price of **${snap['current_price']:.2f}** ({base['verdict']} by `{base['upside_vs_market_pct']:+.2f}%`).",
-        f"- **Comparison with Wall Street Bank Targets:** The Base Unlevered DCF value of **${base['intrinsic_price']:.2f}** is within `{base['gap_vs_bank_pct']:+.2f}%` of the Wall Street Bank Consensus Mean Target (**${base['bank_target']:.2f}**). Adding back after-tax interest (`${snap['after_tax_interest_addback']:,.2f}M`) avoids double-counting debt service when Total Debt (`${snap['total_debt']:,.2f}M`) is deducted in the Enterprise-to-Equity bridge.",
+        *s4_md,
         "",
         "## 5. Model Limitations",
-        f"1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`Total Debt = ${snap['total_debt']:,.2f}M`), small shifts in the 10-Year US Treasury yield (`^TNX`) and WACC produce large percentage swings in Equity Value.",
+        f"1. **Terminal Value Sensitivity & Leverage:** Because utilities carry substantial regulated debt (`Total Debt = {_fmt_usd(snap['total_debt'])}M`), small shifts in the 10-Year US Treasury yield (`^TNX`) and WACC produce large percentage swings in Equity Value.",
         "2. **CapEx Cycle Normalization:** Utility capital expenditure schedules fluctuate across regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles and cannot guarantee future market performance.",
     ])
 
-    # Add explicit negative-equity warning when DCF Enterprise Value cannot cover Total Debt
-    neg_scenarios = [n for n in ["Bear", "Base", "Bull"] if sc[n]["equity_negative"]]
-    if neg_scenarios:
+    if nm_adv:
         lines.append(
-            f"3. **Negative Equity Warning ({', '.join(neg_scenarios)}):** The DCF Enterprise Value (`${sc[neg_scenarios[0]]['enterprise_value']:,.2f}M` in the {neg_scenarios[0]} scenario) does not cover Total Debt (`${snap['total_debt']:,.2f}M`), producing non-positive intrinsic equity values. "
-            "This typically reflects an elevated utility CapEx cycle (operating cash flow < capital expenditure) and/or conservative growth assumptions. "
-            "Re-run with `--normalize-window 3` to smooth multi-year CapEx, or review growth and cost-of-debt assumptions."
+            f"3. **Negative Implied Equity / `N/M` Advisory ({', '.join(nm_adv['scenarios'])}):** "
+            + "; ".join(nm_adv["bridges"])
+            + f". {nm_adv['capex_note']} {nm_adv['policy_note']}"
         )
 
     lines.extend([
@@ -881,14 +1127,14 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
         return f"{v * 100:.2f}%"
 
     def usd(v: float) -> str:
-        return f"${v:,.2f}"
+        return _fmt_usd(float(v))
 
     # --- Section 1 bullets (mirror the Markdown writer's content) ---
     growth_line = (
         f"<li><strong>5-Year UFCF Growth Assumptions:</strong> Source = "
         f"<code>{esc(_growth_label(snap.get('growth_source')))}</code> | "
         f"Bear/Base/Bull = <code>{pct(snap['growth_5yr_bear'])} / {pct(snap['growth_5yr_base'])} / {pct(snap['growth_5yr_bull'])}</code> | "
-        f"Spread = <code>{esc(_spread_label(snap.get('spread_source')))}</code>"
+        f"Method/Spread = <code>{esc(_spread_label(snap.get('spread_source')))}</code>"
     )
     prov_bits = []
     if snap.get("earnings_g_raw") is not None:
@@ -899,13 +1145,9 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
         prov_bits.append(f"applied spread = {float(snap['growth_spread_applied']) * 100:.2f}pp")
     if prov_bits:
         growth_line += " | <span class='muted'>Provenance: " + esc("; ".join(prov_bits)) + "</span>"
-    pcts = snap.get("growth_percentiles")
-    if pcts:
-        growth_line += (
-            f" | Trailing rates (n={pcts['n']}, series=<code>{esc(pcts['series'])}</code>, "
-            f"raw/unclamped): P25 = <code>{pct(pcts['p25'])}</code> | median = <code>{pct(pcts['p50'])}</code> | "
-            f"P75 = <code>{pct(pcts['p75'])}</code>"
-        )
+    hist_prov = _hist_growth_provenance_text(snap)
+    if hist_prov:
+        growth_line += f" | <span class='muted'>{esc(hist_prov)}</span>"
     growth_line += "</li>"
 
     flag_lines = []
@@ -919,7 +1161,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             f"growth was unavailable, so Base 5-yr growth uses the EIA AEO Reference-case "
             f"electricity-demand anchor ({EIA_AEO_GROWTH_REFERENCE * 100:.1f}%, used raw/unclamped; band "
             f"Low {EIA_AEO_GROWTH_LOW * 100:.1f}% – High {EIA_AEO_GROWTH_HIGH * 100:.1f}%). Refresh by "
-            f"fetching the current EIA AEO figure and passing <code>--market-growth-base <rate></code>.</li>"
+            f"fetching the current EIA AEO figure and passing <code>--market-growth-base &lt;rate&gt;</code>.</li>"
         )
     if snap.get("spread_source") == "eia_aeo_band_default":
         fallback_lines.append(
@@ -928,7 +1170,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             f"(fewer than 3 usable years), so Bear/Bull use the US EIA AEO electricity-demand band "
             f"(Low {EIA_AEO_GROWTH_LOW * 100:.1f}% – High {EIA_AEO_GROWTH_HIGH * 100:.1f}%/yr) half-width "
             f"{EIA_AEO_BAND_HALF_WIDTH * 100:.2f}pp around Base. Pass "
-            f"<code>--growth-spread <rate></code> to override.</li>"
+            f"<code>--growth-spread &lt;rate&gt;</code> to override.</li>"
         )
     if snap.get("spread_source") == "fixed_default_150bp":
         fallback_lines.append(
@@ -953,7 +1195,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
         f"Levered FCF (<code>{usd(snap['levered_fcf_0'])}M</code>) + After-Tax Interest Add-Back "
         f"(<code>{usd(snap['after_tax_interest_addback'])}M</code>) = "
         f"<strong>Baseline UFCF_0 = <code>{usd(snap['ufcf_0'])}M</code></strong></li>",
-        f"<li><strong>Balance Sheet & Capital Structure:</strong> Cash = <code>{usd(snap['cash'])}M</code> | "
+        f"<li><strong>Balance Sheet &amp; Capital Structure:</strong> Cash = <code>{usd(snap['cash'])}M</code> | "
         f"Total Debt = <code>{usd(snap['total_debt'])}M</code> ({w['w_d'] * 100:.1f}% weight) | "
         f"Market Cap = <code>{usd(snap['market_cap'])}M</code> ({w['w_e'] * 100:.1f}% weight) | "
         f"Diluted Shares = <code>{snap['shares_outstanding']:,.2f}M</code></li>",
@@ -970,15 +1212,38 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
     s2_rows = []
     for name in ["Bear", "Base", "Bull"]:
         r = sc[name]
-        cls = "up" if r["intrinsic_price"] >= snap["current_price"] else "down"
-        s2_rows.append(
-            f"<tr><td><strong>{name}</strong></td><td>{pct(r['wacc'])}</td><td>{pct(r['g_5yr'])}</td>"
-            f"<td>{pct(r['g_term'])}</td><td>{usd(r['enterprise_value'])}</td>"
-            f"<td class='{cls}'><strong>{usd(r['intrinsic_price'])}</strong></td>"
-            f"<td>{usd(snap['current_price'])}</td>"
-            f"<td class='{cls}'>{esc(r['verdict'])} ({r['upside_vs_market_pct']:+.2f}%)</td>"
-            f"<td>{usd(r['bank_target'])} ({esc(r['bank_label'])})</td>"
-            f"<td>{r['gap_vs_bank_pct']:+.2f}%</td></tr>"
+        if _scenario_is_nm(r):
+            nm_lbl = esc(_nm_scenario_label(r, snap["total_debt"]))
+            s2_rows.append(
+                f"<tr><td><strong>{name}</strong></td><td>{pct(r['wacc'])}</td><td>{pct(r['g_5yr'])}</td>"
+                f"<td>{pct(r['g_term'])}</td><td>{usd(r['enterprise_value'])}</td>"
+                f"<td class='nm'><strong>{nm_lbl}</strong></td>"
+                f"<td>{usd(snap['current_price'])}</td>"
+                f"<td class='nm'>N/M</td>"
+                f"<td>{usd(r['bank_target'])} ({esc(r['bank_label'])})</td>"
+                f"<td class='nm'>N/M</td></tr>"
+            )
+        else:
+            price_val = float(r["intrinsic_price"])
+            cls = "up" if price_val >= snap["current_price"] else "down"
+            s2_rows.append(
+                f"<tr><td><strong>{name}</strong></td><td>{pct(r['wacc'])}</td><td>{pct(r['g_5yr'])}</td>"
+                f"<td>{pct(r['g_term'])}</td><td>{usd(r['enterprise_value'])}</td>"
+                f"<td class='{cls}'><strong>{usd(price_val)}</strong></td>"
+                f"<td>{usd(snap['current_price'])}</td>"
+                f"<td class='{cls}'>{esc(r['verdict'])} ({r['upside_vs_market_pct']:+.2f}%)</td>"
+                f"<td>{usd(r['bank_target'])} ({esc(r['bank_label'])})</td>"
+                f"<td>{r['gap_vs_bank_pct']:+.2f}%</td></tr>"
+            )
+
+    nm_adv = _nm_advisory_details(snap, sc)
+    s2_nm_html = ""
+    if nm_adv:
+        s2_nm_html = (
+            f"<div class='warn'>⚠️ <strong>Equity Bridge Advisory Flag (<code>N/M</code> in "
+            f"{esc(', '.join(nm_adv['scenarios']))}):</strong> "
+            f"{esc(' | '.join(nm_adv['bridges']))}. {esc(nm_adv['capex_note'])} "
+            f"{esc(nm_adv['policy_note'])}</div>"
         )
 
     # --- Section 3: sensitivity table ---
@@ -992,12 +1257,13 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             cells = []
             for j, val in enumerate(row):
                 is_base = (i == sensitivity["base_wacc_idx"] and j == sensitivity["base_g_term_idx"])
-                if val is None:
-                    cells.append("<td class='nm'>N/M</td>")
+                is_cell_nm = (val is None or val == "N/M" or (isinstance(val, (int, float)) and val <= 0))
+                if is_cell_nm:
+                    cells.append("<td class='base nm'><strong>N/M</strong></td>" if is_base else "<td class='nm'>N/M</td>")
                 elif is_base:
-                    cells.append(f"<td class='base'><strong>${val:.2f}</strong></td>")
+                    cells.append(f"<td class='base'><strong>{usd(float(val))}</strong></td>")
                 else:
-                    cells.append(f"<td>${val:.2f}</td>")
+                    cells.append(f"<td>{usd(float(val))}</td>")
             rows.append(f"<tr><th>{pp:+.2f}pp</th>{''.join(cells)}</tr>")
         s3_html = (
             f"<p class='muted'>Fixed Inputs: Base-scenario 5-Yr UFCF Growth = "
@@ -1005,47 +1271,62 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             f"Cash = <code>{usd(snap['cash'])}M</code>, Total Debt = <code>{usd(snap['total_debt'])}M</code>, "
             f"Shares = <code>{snap['shares_outstanding']:,.2f}M</code>. Base WACC = "
             f"<code>{sensitivity['base_wacc'] * 100:.2f}%</code>. Cells are DCF intrinsic prices ($); the "
-            f"Base (WACC, 2.00% g) cell is <strong>bolded</strong>. <span class='nm'>N/M</span> = invalid "
-            f"(WACC ≤ terminal g).</p>"
+            f"Base (WACC, 2.00% g) cell is <strong>bolded</strong>. <span class='nm'>N/M</span> = not meaningful "
+            f"(WACC ≤ terminal g, or EV + Cash − Total Debt ≤ 0).</p>"
             f"<table class='sens'><thead><tr><th>WACC (pp vs Base)</th>{header_cells}</tr></thead>"
             f"<tbody>{''.join(rows)}</tbody></table>"
         )
 
     base = sc["Base"]
-    s4_html = (
-        f"<p><strong>Base Case Valuation vs. Market:</strong> Using true Unlevered Free Cash Flow "
-        f"(<code>UFCF_0 = {usd(snap['ufcf_0'])}M</code>), a derived Base WACC of "
-        f"<code>{pct(base['wacc'])}</code>, and 5-year growth of <code>{pct(base['g_5yr'])}</code>, "
-        f"{esc(snap['ticker'])}'s intrinsic share price is <strong>{usd(base['intrinsic_price'])}</strong> "
-        f"compared to the current market price of <strong>{usd(snap['current_price'])}</strong> "
-        f"({esc(base['verdict'])} by <code>{base['upside_vs_market_pct']:+.2f}%</code>).</p>"
-        f"<p><strong>Comparison with Wall Street Bank Targets:</strong> The Base Unlevered DCF value of "
-        f"<strong>{usd(base['intrinsic_price'])}</strong> is within <code>{base['gap_vs_bank_pct']:+.2f}%</code> "
-        f"of the Wall Street Bank Consensus Mean Target (<strong>{usd(base['bank_target'])}</strong>). "
-        f"Adding back after-tax interest (<code>{usd(snap['after_tax_interest_addback'])}M</code>) avoids "
-        f"double-counting debt service when Total Debt (<code>{usd(snap['total_debt'])}M</code>) is deducted "
-        f"in the Enterprise-to-Equity bridge.</p>"
-    )
+    if _scenario_is_nm(base):
+        base_eq = float(base.get("implied_equity", base["equity_value"]))
+        base_nm_lbl = esc(_nm_scenario_label(base, snap["total_debt"]))
+        s4_html = (
+            f"<p><strong>Base Case Valuation vs. Market:</strong> Using true Unlevered Free Cash Flow "
+            f"(<code>UFCF_0 = {usd(snap['ufcf_0'])}M</code>), a derived Base WACC of "
+            f"<code>{pct(base['wacc'])}</code>, and 5-year growth of <code>{pct(base['g_5yr'])}</code>, "
+            f"{esc(snap['ticker'])}'s Base Enterprise Value is <strong>{usd(base['enterprise_value'])}M</strong>. "
+            f"After adding Cash (<code>{usd(snap['cash'])}M</code>) and deducting Total Debt "
+            f"(<code>{usd(snap['total_debt'])}M</code>), raw Implied Equity is <code>{usd(base_eq)}M</code> "
+            f"(<code>&lt;= 0</code>), so Intrinsic Share Price and Implied Upside/Downside vs. the current "
+            f"market price (<strong>{usd(snap['current_price'])}</strong>) are reported as "
+            f"<strong>{base_nm_lbl}</strong> rather than a negative share price.</p>"
+            f"<p><strong>Comparison with Wall Street Bank Targets:</strong> Because Base Implied Equity is "
+            f"non-positive (Intrinsic Share Price = <strong>N/M</strong>), the percentage gap vs. the Wall Street "
+            f"Bank Consensus Mean Target (<strong>{usd(base['bank_target'])}</strong>) is reported as "
+            f"<strong>N/M</strong>. Adding back after-tax interest (<code>{usd(snap['after_tax_interest_addback'])}M</code>) "
+            f"avoids double-counting debt service when Total Debt (<code>{usd(snap['total_debt'])}M</code>) is "
+            f"deducted in the Enterprise-to-Equity bridge.</p>"
+        )
+    else:
+        base_p = float(base["intrinsic_price"])
+        s4_html = (
+            f"<p><strong>Base Case Valuation vs. Market:</strong> Using true Unlevered Free Cash Flow "
+            f"(<code>UFCF_0 = {usd(snap['ufcf_0'])}M</code>), a derived Base WACC of "
+            f"<code>{pct(base['wacc'])}</code>, and 5-year growth of <code>{pct(base['g_5yr'])}</code>, "
+            f"{esc(snap['ticker'])}'s intrinsic share price is <strong>{usd(base_p)}</strong> "
+            f"compared to the current market price of <strong>{usd(snap['current_price'])}</strong> "
+            f"({esc(base['verdict'])} by <code>{base['upside_vs_market_pct']:+.2f}%</code>).</p>"
+            f"<p><strong>Comparison with Wall Street Bank Targets:</strong> The Base Unlevered DCF value of "
+            f"<strong>{usd(base_p)}</strong> is within <code>{base['gap_vs_bank_pct']:+.2f}%</code> "
+            f"of the Wall Street Bank Consensus Mean Target (<strong>{usd(base['bank_target'])}</strong>). "
+            f"Adding back after-tax interest (<code>{usd(snap['after_tax_interest_addback'])}M</code>) avoids "
+            f"double-counting debt service when Total Debt (<code>{usd(snap['total_debt'])}M</code>) is deducted "
+            f"in the Enterprise-to-Equity bridge.</p>"
+        )
 
     s5_items = [
-        f"<li><strong>Terminal Value Sensitivity & Leverage:</strong> Because utilities carry substantial "
+        f"<li><strong>Terminal Value Sensitivity &amp; Leverage:</strong> Because utilities carry substantial "
         f"regulated debt (<code>Total Debt = {usd(snap['total_debt'])}M</code>), small shifts in the 10-Year "
         f"US Treasury yield (^TNX) and WACC produce large percentage swings in Equity Value.</li>",
         "<li><strong>CapEx Cycle Normalization:</strong> Utility capital expenditure schedules fluctuate across "
         "regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles "
         "and cannot guarantee future market performance.</li>",
     ]
-    neg_scenarios = [n for n in ["Bear", "Base", "Bull"] if sc[n]["equity_negative"]]
-    if neg_scenarios:
+    if nm_adv:
         s5_items.append(
-            f"<li><strong>Negative Equity Warning ({esc(', '.join(neg_scenarios))}):</strong> The DCF "
-            f"Enterprise Value (<code>{usd(sc[neg_scenarios[0]]['enterprise_value'])}M</code> in the "
-            f"{esc(neg_scenarios[0])} scenario) does not cover Total Debt "
-            f"(<code>{usd(snap['total_debt'])}M</code>), producing non-positive intrinsic equity values. "
-            f"This typically reflects an elevated utility CapEx cycle (operating cash flow < capital "
-            f"expenditure) and/or conservative growth assumptions. Re-run with "
-            f"<code>--normalize-window 3</code> to smooth multi-year CapEx, or review growth and "
-            f"cost-of-debt assumptions.</li>"
+            f"<li><strong>Negative Implied Equity / <code>N/M</code> Advisory ({esc(', '.join(nm_adv['scenarios']))}):</strong> "
+            f"{esc('; '.join(nm_adv['bridges']))}. {esc(nm_adv['capex_note'])} {esc(nm_adv['policy_note'])}</li>"
         )
 
     if verification:
@@ -1058,7 +1339,7 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             f"and Base Case DCF arithmetic.</p>"
         )
 
-    title = f"Baseline Unlevered DCF (UFCF) & Bank Benchmark Report: {esc(snap['company_name'])} ({esc(snap['ticker'])})"
+    title = f"Baseline Unlevered DCF (UFCF) &amp; Bank Benchmark Report: {esc(snap['company_name'])} ({esc(snap['ticker'])})"
     css = """
     :root { color-scheme: light; }
     * { box-sizing: border-box; }
@@ -1081,9 +1362,9 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
     td.up { color: #116b2f; background: #e9f7ee; font-weight: 600; }
     td.down { color: #9c2c1d; background: #fdeeec; font-weight: 600; }
     td.base { background: #fff6d9; }
-    td.nm, .nm { color: #8a94a0; font-style: italic; }
+    td.nm, .nm { color: #6c7682; font-style: italic; background: #f5f7f9; }
     .warn { color: #7a5b00; background: #fff7e0; border-left: 3px solid #e0a800;
-            padding: 4px 8px; border-radius: 3px; margin: 4px 0; }
+            padding: 6px 10px; border-radius: 3px; margin: 6px 0; }
     .muted { color: #5a6a78; }
     .sens th, .sens td { text-align: center; }
     .sens th:first-child { text-align: left; }
@@ -1091,29 +1372,30 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
     """
     body = f"""
 <h1>{title}</h1>
-<p class="subtitle">Automated Utilities Unlevered DCF (UFCF) & Wall Street Bank Benchmark — generated by <code>utility-dcf-screener</code></p>
+<p class="subtitle">Automated Utilities Unlevered DCF (UFCF) &amp; Wall Street Bank Benchmark — generated by <code>utility-dcf-screener</code></p>
 
-<h2>1. Statement Extraction & Unlevered FCF (UFCF) Derivation</h2>
+<h2>1. Statement Extraction &amp; Unlevered FCF (UFCF) Derivation</h2>
 <ul>
   {''.join(s1_items)}
 </ul>
 {('<ul>' + ''.join(flag_lines) + '</ul>') if flag_lines else ''}
 {('<ul>' + ''.join(fallback_lines) + '</ul>') if fallback_lines else ''}
 
-<h2>2. Derived Scenario Assumptions & Unlevered DCF Output Table</h2>
+<h2>2. Derived Scenario Assumptions &amp; Unlevered DCF Output Table</h2>
 <table>
   <thead><tr>
     <th>Scenario</th><th>Derived WACC (%)</th><th>5-Yr UFCF Growth (%)</th><th>Terminal g (%)</th>
     <th>Enterprise Value ($M)</th><th>DCF Intrinsic Price ($)</th><th>Current Price ($)</th>
-    <th>DCF Verdict</th><th>Wall Street Bank Target ($)</th><th>Gap vs. Bank (%)</th>
+    <th>DCF Verdict / Implied Upside</th><th>Wall Street Bank Target ($)</th><th>Gap vs. Bank (%)</th>
   </tr></thead>
   <tbody>{''.join(s2_rows)}</tbody>
 </table>
+{s2_nm_html}
 
-<h2>3. Sensitivity Analysis (Intrinsic Price vs. WACC & Terminal Growth)</h2>
+<h2>3. Sensitivity Analysis (Intrinsic Price vs. WACC &amp; Terminal Growth)</h2>
 {s3_html}
 
-<h2>4. Analytical Observation & Benchmark Comparison</h2>
+<h2>4. Analytical Observation &amp; Benchmark Comparison</h2>
 {s4_html}
 
 <h2>5. Model Limitations</h2>
@@ -1145,7 +1427,7 @@ def main():
     parser.add_argument("--normalize-window", type=int, default=1,
                         help="Number of fiscal years to average for OCF/CapEx (default 1 = latest year; 3 recommended for utilities to smooth CapEx cycles)")
     parser.add_argument("--market-growth-base", type=float, default=None,
-                        help="Optional decimal override for Base 5-yr growth (e.g., 0.013 for EIA AEO 1.3%% electricity-demand anchor; 0.0 = flat); used as given with NO clamp; default = analyst consensus / trailing percentiles")
+                        help="Optional decimal override for Base 5-yr growth (e.g., 0.013 for EIA AEO 1.3%% electricity-demand anchor; 0.0 = flat); used as given with NO clamp; default = historical trimmed-average / analyst consensus")
     parser.add_argument("--growth-spread", type=float, default=None,
                         help="Optional decimal override for Bear/Bull spread around Base growth (e.g., 0.004 for EIA AEO 0.9%%-1.6%% band); used as given with NO clamp; default = historical revenue-growth sigma, else EIA AEO band half-width")
     args = parser.parse_args()
@@ -1174,8 +1456,8 @@ def main():
     # recomputed vs diff). It is kept as a separate subprocess (separate script,
     # separate process) so the check stays a genuinely independent second
     # implementation: it re-reads the saved JSON snapshot from disk and re-derives
-    # UFCF_0 / WACC / EV / price, rather than trusting this process's in-memory
-    # results. The workflow exits non-zero if verification fails.
+    # UFCF_0 / WACC / EV / Implied Equity / Price, rather than trusting this process's
+    # in-memory results. The workflow exits non-zero if verification fails.
     verifier_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dcf_verification_script.py")
     verification = None
     verify_result = None
@@ -1208,9 +1490,10 @@ def main():
         sys.exit(rc)
 
     base = calc["scenarios"]["Base"]
+    base_price_str = _nm_scenario_label(base, snap["total_debt"]) if _scenario_is_nm(base) else _fmt_usd(float(base["intrinsic_price"]))
     print(f"[SUCCESS] Ticker: {snap['ticker']} | Saved Snapshot: {args.snapshot_out} | Saved Report: {args.report_out}" +
           (f" | Saved HTML: {args.html_out}" if args.html_out else ""))
-    print(f"[SUMMARY] UFCF_0: ${snap['ufcf_0']:,.2f}M | Base WACC: {base['wacc']*100:.2f}% | Base EV: ${base['enterprise_value']:,.2f}M | Base Intrinsic Price: ${base['intrinsic_price']:.2f} | Bank Mean Target: ${base['bank_target']:.2f}")
+    print(f"[SUMMARY] UFCF_0: {_fmt_usd(snap['ufcf_0'])}M | Base WACC: {base['wacc']*100:.2f}% | Base EV: {_fmt_usd(base['enterprise_value'])}M | Base Intrinsic Price: {base_price_str} | Bank Mean Target: {_fmt_usd(base['bank_target'])}")
     growth_flags = snap.get("growth_flags") or []
     if growth_flags:
         print("[FLAG] Growth advisory (values NOT clamped): " + " | ".join(growth_flags))
