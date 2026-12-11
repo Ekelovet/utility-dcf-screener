@@ -1216,9 +1216,13 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
             f"{verdict_cell} | {_fmt_usd(r['bank_target'])} ({r['bank_label']}) | {gap_cell} |"
         )
 
+    lines.append("")
+    lines.append(
+        "- **Table Notes (`N/M` & Bank Target Source):** `N/M` = **Not Meaningful** — displayed for per-share equity price, implied upside/downside, and gap vs. bank whenever raw `Implied Equity = EV + Cash − Total Debt ≤ 0` (exact Enterprise Value is still reported), and in Section 3 sensitivity cells whenever `WACC ≤ terminal g` or `EV + Cash − Total Debt ≤ 0`. **Wall Street Bank Targets** (Bank Low / Mean / High) are extracted from Yahoo Finance via `yfinance` (`ticker.info`: `targetLowPrice`, `targetMeanPrice`, `targetHighPrice`), representing anonymous aggregated 12-month sell-side analyst consensus across covering brokerages."
+    )
+
     nm_adv = _nm_advisory_details(snap, sc)
     if nm_adv:
-        lines.append("")
         lines.append(
             f"- ⚠️ **Equity Bridge Advisory Flag (`N/M` in {', '.join(nm_adv['scenarios'])}):** "
             + " | ".join(nm_adv["bridges"])
@@ -1422,10 +1426,21 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
                 f"<td>{r['gap_vs_bank_pct']:+.2f}%</td></tr>"
             )
 
+    s2_note_html = (
+        "<p class='muted'><strong>Table Notes (<code>N/M</code> &amp; Bank Target Source):</strong> "
+        "<span class='nm'>N/M</span> = <strong>Not Meaningful</strong> — displayed for per-share equity price, "
+        "implied upside/downside, and gap vs. bank whenever raw <code>Implied Equity = EV + Cash − Total Debt ≤ 0</code> "
+        "(exact Enterprise Value is still reported), and in Section 3 sensitivity cells whenever "
+        "<code>WACC ≤ terminal g</code> or <code>EV + Cash − Total Debt ≤ 0</code>. "
+        "<strong>Wall Street Bank Targets</strong> (Bank Low / Mean / High) are extracted from Yahoo Finance via "
+        "<code>yfinance</code> (<code>ticker.info</code>: <code>targetLowPrice</code>, <code>targetMeanPrice</code>, "
+        "<code>targetHighPrice</code>), representing anonymous aggregated 12-month sell-side analyst consensus across covering brokerages.</p>"
+    )
+
     nm_adv = _nm_advisory_details(snap, sc)
-    s2_nm_html = ""
+    s2_nm_html = s2_note_html
     if nm_adv:
-        s2_nm_html = (
+        s2_nm_html += (
             f"<div class='warn'>⚠️ <strong>Equity Bridge Advisory Flag (<code>N/M</code> in "
             f"{esc(', '.join(nm_adv['scenarios']))}):</strong> "
             f"{esc(' | '.join(nm_adv['bridges']))}. {esc(nm_adv['capex_note'])} "

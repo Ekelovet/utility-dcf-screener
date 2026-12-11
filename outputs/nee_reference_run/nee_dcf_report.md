@@ -20,6 +20,8 @@
 | **Base** | 6.41% | 10.11% | 2.00% | $242,468.20 | **$71.36** | $82.43 | Overvalued (-13.43%) | $94.57 (Bank Mean) | -24.54% |
 | **Bull** | 5.70% | 22.56% | 2.50% | $552,648.22 | **$219.25** | $82.43 | Undervalued (+165.99%) | $117.00 (Bank High) | +87.40% |
 
+- **Table Notes (`N/M` & Bank Target Source):** `N/M` = **Not Meaningful** — displayed for per-share equity price, implied upside/downside, and gap vs. bank whenever raw `Implied Equity = EV + Cash − Total Debt ≤ 0` (exact Enterprise Value is still reported), and in Section 3 sensitivity cells whenever `WACC ≤ terminal g` or `EV + Cash − Total Debt ≤ 0`. **Wall Street Bank Targets** (Bank Low / Mean / High) are extracted from Yahoo Finance via `yfinance` (`ticker.info`: `targetLowPrice`, `targetMeanPrice`, `targetHighPrice`), representing anonymous aggregated 12-month sell-side analyst consensus across covering brokerages.
+
 ## 3. Sensitivity Analysis (Intrinsic Price vs. WACC & Terminal Growth)
 - **Fixed Inputs:** Base-scenario 5-Yr UFCF Growth = `10.11%`, UFCF_0 = `$7,351.47M`, Cash = `$2,812.00M`, Total Debt = `$95,619.00M`, Shares = `2,097.31M`. Base WACC = `6.41%`. Cells are DCF intrinsic prices ($); the Base (WACC, 2.00% g) cell is **bolded**. `N/M` = not meaningful (`WACC ≤ terminal g`, or `EV + Cash − Total Debt ≤ 0`).
 | WACC (pp vs Base) | g = 1.0% | g = 1.5% | g = 2.0% | g = 2.5% | g = 3.0% |
