@@ -14,10 +14,12 @@ verification does not pass.
 
 import argparse
 import datetime
+import html
 import json
 import os
 import subprocess
 import sys
+import tempfile
 from typing import Optional
 
 # No company-specific figures are hardcoded in this script. Offline/fallback data is
@@ -617,8 +619,92 @@ def build_sensitivity_table(snap: dict, calc: dict, wacc_grid_pp=None, g_term_gr
     }
 
 
+def _verification_md_lines(verification: dict, snapshot_path: str) -> list:
+    """Standard Section 6 body (Markdown): outcome, reported vs recomputed vs diff
+    comparison table, growth provenance, non-fatal warnings, manual re-run command."""
+    ok = verification.get("exit_code", 1) == 0 and verification.get("outcome", "FAIL") == "PASS"
+    summary = verification.get("summary", "")
+    lines = [f"- **Verification outcome ({'PASS' if ok else 'FAIL'}):** `{summary}`"]
+    checks = verification.get("checks") or []
+    if checks:
+        lines.append("- **Independent arithmetic check** (workflow-computed vs verifier recomputed from the raw snapshot):")
+        lines.append("| Metric | Workflow (Reported) | Verifier (Recomputed) | Diff | Match |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: |")
+        for c in checks:
+            mark = "✅" if c.get("pass") else "❌"
+            lines.append(
+                f"| **{c['metric']}** | {c['reported_str']} | {c['recomputed_str']} | {c['diff_str']} | {mark} |"
+            )
+    gp = verification.get("growth_provenance")
+    if gp:
+        gp_status = "PASS" if gp.get("pass") else "FAIL"
+        lines.append(
+            f"- **Growth Provenance Check ({gp_status}):** source = `{gp.get('source')}` | "
+            f"spread source = `{gp.get('spread_source')}`"
+        )
+        for gl in gp.get("lines") or []:
+            lines.append("  " + gl)
+    warns = verification.get("warnings") or []
+    if warns:
+        lines.append(f"- **Data-quality warnings ({len(warns)}, non-fatal):**")
+        for w in warns:
+            lines.append(f"  - ⚠️ {w}")
+    lines.append(
+        f"- Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot {snapshot_path}` "
+        "to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic."
+    )
+    return lines
+
+
+def _verification_html(verification: dict, snapshot_path: str) -> str:
+    """Standard Section 6 body (HTML): outcome, comparison table, provenance, warnings."""
+    ok = verification.get("exit_code", 1) == 0 and verification.get("outcome", "FAIL") == "PASS"
+    summary = html.escape(str(verification.get("summary", "")))
+    parts = [f"<p><strong>Verification outcome ({'PASS' if ok else 'FAIL'}):</strong> <code>{summary}</code></p>"]
+    checks = verification.get("checks") or []
+    if checks:
+        rows = []
+        for c in checks:
+            mark = "✅" if c.get("pass") else "❌"
+            rows.append(
+                f"<tr><td><strong>{html.escape(c['metric'])}</strong></td>"
+                f"<td><code>{html.escape(c['reported_str'])}</code></td>"
+                f"<td><code>{html.escape(c['recomputed_str'])}</code></td>"
+                f"<td><code>{html.escape(c['diff_str'])}</code></td>"
+                f"<td>{mark}</td></tr>"
+            )
+        parts.append(
+            "<p><strong>Independent arithmetic check</strong> (workflow-computed vs verifier recomputed "
+            "from the raw snapshot):</p>"
+            "<table><thead><tr><th>Metric</th><th>Workflow (Reported)</th><th>Verifier (Recomputed)</th>"
+            "<th>Diff</th><th>Match</th></tr></thead><tbody>"
+            + "".join(rows) + "</tbody></table>"
+        )
+    gp = verification.get("growth_provenance")
+    if gp:
+        gp_status = "PASS" if gp.get("pass") else "FAIL"
+        parts.append(
+            f"<p><strong>Growth Provenance Check ({gp_status}):</strong> source = "
+            f"<code>{html.escape(str(gp.get('source')))}</code> | spread source = "
+            f"<code>{html.escape(str(gp.get('spread_source')))}</code></p><ul>"
+            + "".join(f"<li><code>{html.escape(gl)}</code></li>" for gl in (gp.get("lines") or [])) + "</ul>"
+        )
+    warns = verification.get("warnings") or []
+    if warns:
+        parts.append(
+            f"<p><strong>Data-quality warnings ({len(warns)}, non-fatal):</strong></p><ul>"
+            + "".join(f"<li class='warn'>⚠️ {html.escape(w)}</li>" for w in warns) + "</ul>"
+        )
+    parts.append(
+        f"<p>Re-run it manually with <code>python3 scripts/dcf_verification_script.py "
+        f"--snapshot {html.escape(snapshot_path)}</code> to independently verify UFCF_0, bottom-up WACC, "
+        "and Base Case DCF arithmetic.</p>"
+    )
+    return "".join(parts)
+
+
 def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_path: str,
-                          sensitivity: dict = None) -> None:
+                          sensitivity: dict = None, verification: dict = None) -> None:
     """Writes the 1-page baseline PE / Unlevered DCF valuation report in Markdown."""
     w = calc["weights"]
     sc = calc["scenarios"]
@@ -762,8 +848,13 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
     lines.extend([
         "",
         "## 6. Verification Status",
-        f"- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot {snapshot_path}` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.",
     ])
+    if verification:
+        lines.extend(_verification_md_lines(verification, snapshot_path))
+    else:
+        lines.append(
+            f"- The workflow automatically runs the independent verifier on the saved snapshot after every run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot {snapshot_path}` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic."
+        )
 
     os.makedirs(os.path.dirname(os.path.abspath(report_path)), exist_ok=True)
     with open(report_path, "w", encoding="utf-8") as f:
@@ -771,7 +862,7 @@ def write_markdown_report(snap: dict, calc: dict, snapshot_path: str, report_pat
 
 
 def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: str,
-                      sensitivity: dict = None) -> None:
+                      sensitivity: dict = None, verification: dict = None) -> None:
     """Writes a self-contained HTML valuation report (same data, inline CSS only).
 
     Mirrors the Markdown report's sections (UFCF derivation, scenario table, sensitivity
@@ -957,12 +1048,15 @@ def write_html_report(snap: dict, calc: dict, snapshot_path: str, report_path: s
             f"cost-of-debt assumptions.</li>"
         )
 
-    s6_html = (
-        f"<p>The workflow automatically ran the independent verifier on the saved snapshot after "
-        f"this run. Re-run it manually with <code>python3 scripts/dcf_verification_script.py "
-        f"--snapshot {esc(snapshot_path)}</code> to independently verify UFCF_0, bottom-up WACC, "
-        f"and Base Case DCF arithmetic.</p>"
-    )
+    if verification:
+        s6_html = _verification_html(verification, snapshot_path)
+    else:
+        s6_html = (
+            f"<p>The workflow automatically runs the independent verifier on the saved snapshot after "
+            f"every run. Re-run it manually with <code>python3 scripts/dcf_verification_script.py "
+            f"--snapshot {esc(snapshot_path)}</code> to independently verify UFCF_0, bottom-up WACC, "
+            f"and Base Case DCF arithmetic.</p>"
+        )
 
     title = f"Baseline Unlevered DCF (UFCF) & Bank Benchmark Report: {esc(snap['company_name'])} ({esc(snap['ticker'])})"
     css = """
@@ -1075,24 +1169,43 @@ def main():
     with open(args.snapshot_out, "w", encoding="utf-8") as f:
         json.dump(snap, f, indent=2)
 
-    write_markdown_report(snap, calc, args.snapshot_out, args.report_out, sensitivity=sensitivity)
-    if args.html_out:
-        write_html_report(snap, calc, args.snapshot_out, args.html_out, sensitivity=sensitivity)
-
-    # Automatically run the independent verifier on the snapshot just written. It is kept
-    # as a separate subprocess (separate script, separate process) so the check stays a
-    # genuinely independent second implementation: it re-reads the saved JSON snapshot
-    # from disk and re-derives UFCF_0 / WACC / EV / price, rather than trusting this
-    # process's in-memory results. The workflow exits non-zero if verification fails.
+    # Automatically run the independent verifier on the snapshot just written, BEFORE
+    # writing the reports, so Section 6 can embed the actual result (reported vs
+    # recomputed vs diff). It is kept as a separate subprocess (separate script,
+    # separate process) so the check stays a genuinely independent second
+    # implementation: it re-reads the saved JSON snapshot from disk and re-derives
+    # UFCF_0 / WACC / EV / price, rather than trusting this process's in-memory
+    # results. The workflow exits non-zero if verification fails.
     verifier_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dcf_verification_script.py")
-    print("\n[VERIFY] Running independent verification on saved snapshot...")
-    verify_result = subprocess.run(
-        [sys.executable, verifier_path, "--snapshot", args.snapshot_out],
-        check=False,
-    )
-    if verify_result.returncode != 0:
-        print(f"[ERROR] Independent verification FAILED (exit {verify_result.returncode}); review the snapshot and rerun.", file=sys.stderr)
-        sys.exit(verify_result.returncode)
+    verification = None
+    verify_result = None
+    fd, verify_json_path = tempfile.mkstemp(suffix=".json", prefix="dcf_verify_")
+    os.close(fd)
+    try:
+        print("\n[VERIFY] Running independent verification on saved snapshot...")
+        verify_result = subprocess.run(
+            [sys.executable, verifier_path, "--snapshot", args.snapshot_out, "--json-out", verify_json_path],
+            check=False,
+        )
+        if os.path.exists(verify_json_path):
+            with open(verify_json_path, "r", encoding="utf-8") as f:
+                verification = json.load(f)
+    finally:
+        try:
+            os.unlink(verify_json_path)
+        except OSError:
+            pass
+
+    write_markdown_report(snap, calc, args.snapshot_out, args.report_out,
+                          sensitivity=sensitivity, verification=verification)
+    if args.html_out:
+        write_html_report(snap, calc, args.snapshot_out, args.html_out,
+                          sensitivity=sensitivity, verification=verification)
+
+    if verification is None or (verify_result is not None and verify_result.returncode != 0):
+        rc = verify_result.returncode if verify_result is not None and verify_result.returncode != 0 else 1
+        print(f"[ERROR] Independent verification FAILED (exit {rc}); review the snapshot and rerun.", file=sys.stderr)
+        sys.exit(rc)
 
     base = calc["scenarios"]["Base"]
     print(f"[SUCCESS] Ticker: {snap['ticker']} | Saved Snapshot: {args.snapshot_out} | Saved Report: {args.report_out}" +

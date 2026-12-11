@@ -39,4 +39,17 @@
 2. **CapEx Cycle Normalization:** Utility capital expenditure schedules fluctuate across regulatory rate cases; a 5-year constant UFCF growth rate simplifies multi-year grid investment cycles and cannot guarantee future market performance.
 
 ## 6. Verification Status
-- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot outputs/nee_reference_run/nee_fy2025_replay.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
+- **Verification outcome (PASS):** `[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price.`
+- **Independent arithmetic check** (workflow-computed vs verifier recomputed from the raw snapshot):
+| Metric | Workflow (Reported) | Verifier (Recomputed) | Diff | Match |
+| :--- | :---: | :---: | :---: | :---: |
+| **UFCF_0** | $7,351.47M | $7,351.47M | $0.0000M | ✅ |
+| **Base WACC** | 6.6129% | 6.6129% | 0.000000pp | ✅ |
+| **Enterprise Value** | $137,959.63M | $137,959.63M | $0.0000M | ✅ |
+| **Intrinsic Share Price** | $21.5288 | $21.5288 | $0.000000 | ✅ |
+- **Growth Provenance Check (PASS):** source = `trailing_earnings_growth_median` | spread source = `trailing_earnings_growth_percentiles`
+    - Path A trailing earnings percentiles (raw P25/P50/P75): expected Bear/Base/Bull = -3.29% / -1.60% / 37.34% vs recorded -3.29% / -1.60% / 37.34% -> [PASS]
+- **Data-quality warnings (2, non-fatal):**
+  - ⚠️ growth_5yr_bear = -0.0329 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+  - ⚠️ growth_5yr_bull = 0.3734 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+- Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot outputs/nee_reference_run/nee_fy2025_replay.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.

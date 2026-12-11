@@ -41,4 +41,18 @@
 3. **Negative Equity Warning (Bear):** The DCF Enterprise Value (`$4,326.34M` in the Bear scenario) does not cover Total Debt (`$7,134.00M`), producing non-positive intrinsic equity values. This typically reflects an elevated utility CapEx cycle (operating cash flow < capital expenditure) and/or conservative growth assumptions. Re-run with `--normalize-window 3` to smooth multi-year CapEx, or review growth and cost-of-debt assumptions.
 
 ## 6. Verification Status
-- The workflow automatically ran the independent verifier on the saved snapshot after this run. Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot data/ugi_snapshot.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.
+- **Verification outcome (PASS):** `[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price.`
+- **Independent arithmetic check** (workflow-computed vs verifier recomputed from the raw snapshot):
+| Metric | Workflow (Reported) | Verifier (Recomputed) | Diff | Match |
+| :--- | :---: | :---: | :---: | :---: |
+| **UFCF_0** | $672.90M | $672.90M | $0.0000M | ✅ |
+| **Base WACC** | 7.4335% | 7.4335% | 0.000000pp | ✅ |
+| **Enterprise Value** | $52,772.04M | $52,772.04M | $0.0000M | ✅ |
+| **Intrinsic Share Price** | $214.3365 | $214.3365 | $0.000000 | ✅ |
+- **Growth Provenance Check (PASS):** source = `trailing_earnings_growth_median` | spread source = `trailing_earnings_growth_percentiles`
+    - Path A trailing earnings percentiles (raw P25/P50/P75): expected Bear/Base/Bull = -18.19% / 38.56% / 95.30% vs recorded -18.19% / 38.56% / 95.30% -> [PASS]
+- **Data-quality warnings (3, non-fatal):**
+  - ⚠️ growth_5yr_bear = -0.1819 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+  - ⚠️ growth_5yr_base = 0.3856 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+  - ⚠️ growth_5yr_bull = 0.9530 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+- Re-run it manually with `python3 scripts/dcf_verification_script.py --snapshot data/ugi_snapshot.json` to independently verify UFCF_0, bottom-up WACC, and Base Case DCF arithmetic.

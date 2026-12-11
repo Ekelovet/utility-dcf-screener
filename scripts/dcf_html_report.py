@@ -19,7 +19,9 @@ Usage:
 import argparse
 import json
 import os
+import subprocess
 import sys
+import tempfile
 
 # Allow importing the workflow module from this scripts/ directory.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,7 +47,36 @@ def main() -> int:
 
     calc = compute_wacc_and_ufcf_dcf(snap)
     sensitivity = build_sensitivity_table(snap, calc)
-    write_html_report(snap, calc, args.snapshot, args.html_out, sensitivity=sensitivity)
+
+    # Always run the independent verifier on the snapshot so Section 6 shows the actual
+    # result (reported vs recomputed vs diff) rather than a generic statement.
+    verifier_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dcf_verification_script.py")
+    verification = None
+    verify_result = None
+    fd, verify_json_path = tempfile.mkstemp(suffix=".json", prefix="dcf_verify_")
+    os.close(fd)
+    try:
+        print("\n[VERIFY] Running independent verification on saved snapshot...")
+        verify_result = subprocess.run(
+            [sys.executable, verifier_path, "--snapshot", args.snapshot, "--json-out", verify_json_path],
+            check=False,
+        )
+        if os.path.exists(verify_json_path):
+            with open(verify_json_path, "r", encoding="utf-8") as f:
+                verification = json.load(f)
+    finally:
+        try:
+            os.unlink(verify_json_path)
+        except OSError:
+            pass
+
+    write_html_report(snap, calc, args.snapshot, args.html_out,
+                      sensitivity=sensitivity, verification=verification)
+
+    if verification is None or (verify_result is not None and verify_result.returncode != 0):
+        rc = verify_result.returncode if verify_result is not None and verify_result.returncode != 0 else 1
+        print(f"[ERROR] Independent verification FAILED (exit {rc}); review the snapshot and rerun.", file=sys.stderr)
+        return rc
 
     base = calc["scenarios"]["Base"]
     print(f"[SUCCESS] Ticker: {snap['ticker']} | Snapshot: {args.snapshot} | Saved HTML: {args.html_out}")

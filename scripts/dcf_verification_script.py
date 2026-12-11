@@ -43,12 +43,40 @@ EIA_AEO_GROWTH_HIGH = 0.016
 EIA_AEO_BAND_HALF_WIDTH = (EIA_AEO_GROWTH_HIGH - EIA_AEO_GROWTH_LOW) / 2.0  # 0.0035
 
 
-def verify_snapshot(snapshot_path: str) -> None:
+def verify_snapshot(snapshot_path: str, json_out: str = "") -> int:
+    """Verify a saved snapshot. Returns an exit code (0 = PASS, 1 = FAIL).
+
+    If json_out is non-empty, writes a machine-readable result summary (reported vs
+    recomputed vs diff, growth provenance, warnings, outcome) to that path before
+    returning, so the workflow can embed the actual result in the report's Section 6.
+    """
     with open(snapshot_path, "r", encoding="utf-8") as f:
         snap = json.load(f)
 
     errors = []
     warnings = []
+    result = {
+        "ticker": snap.get("ticker"),
+        "fiscal_period": snap.get("fiscal_period"),
+        "checks": [],
+        "growth_provenance": None,
+        "warnings": [],
+        "errors": [],
+        "summary": "",
+        "outcome": "PASS",
+        "exit_code": 0,
+    }
+
+    def emit(code: int) -> int:
+        result["exit_code"] = code
+        result["outcome"] = "FAIL" if code != 0 else "PASS"
+        if json_out:
+            try:
+                with open(json_out, "w", encoding="utf-8") as f:
+                    json.dump(result, f, indent=2)
+            except OSError as exc:
+                print(f"[WARN] Could not write verification JSON {json_out}: {exc}", file=sys.stderr)
+        return code
 
     def hard(cond, msg):
         if cond:
@@ -140,8 +168,9 @@ def verify_snapshot(snapshot_path: str) -> None:
     g_term = 0.0200  # Federal Reserve 2.0% long-run inflation target
 
     if wacc_base <= g_term:
-        print(f"[FAIL] WACC ({wacc_base:.4f}) <= Terminal Growth ({g_term:.4f})")
-        sys.exit(1)
+        result["summary"] = f"[FAIL] WACC ({wacc_base:.4f}) <= Terminal Growth ({g_term:.4f})"
+        print(result["summary"])
+        return emit(1)
 
     # 3. Independently recompute Base Case 5-Year Unlevered DCF
     pv_ufcf_sum = 0.0
@@ -171,6 +200,25 @@ def verify_snapshot(snapshot_path: str) -> None:
     print(f"Recomputed Base EV:   ${ev_check:,.2f}M vs Reported: ${reported['enterprise_value']:,.2f}M (Diff: ${ev_diff:.4f}M)")
     print(f"Recomputed Price:     ${price_check:.4f} vs Reported: ${reported['intrinsic_price']:.4f} (Diff: ${price_diff:.6f})")
 
+    result["checks"] = [
+        {"metric": "UFCF_0", "unit": "$M",
+         "reported": ufcf_0, "recomputed": ufcf_0_check, "diff": ufcf_diff,
+         "reported_str": f"${ufcf_0:,.2f}M", "recomputed_str": f"${ufcf_0_check:,.2f}M",
+         "diff_str": f"${ufcf_diff:.4f}M", "pass": ufcf_diff < TOL_UFCF_M},
+        {"metric": "Base WACC", "unit": "%",
+         "reported": float(reported["wacc"]), "recomputed": wacc_base, "diff": wacc_diff,
+         "reported_str": f"{float(reported['wacc'])*100:.4f}%", "recomputed_str": f"{wacc_base*100:.4f}%",
+         "diff_str": f"{wacc_diff*100:.6f}pp", "pass": wacc_diff < TOL_WACC},
+        {"metric": "Enterprise Value", "unit": "$M",
+         "reported": float(reported["enterprise_value"]), "recomputed": ev_check, "diff": ev_diff,
+         "reported_str": f"${float(reported['enterprise_value']):,.2f}M", "recomputed_str": f"${ev_check:,.2f}M",
+         "diff_str": f"${ev_diff:.4f}M", "pass": ev_diff < TOL_EV_M},
+        {"metric": "Intrinsic Share Price", "unit": "$",
+         "reported": float(reported["intrinsic_price"]), "recomputed": price_check, "diff": price_diff,
+         "reported_str": f"${float(reported['intrinsic_price']):.4f}", "recomputed_str": f"${price_check:.4f}",
+         "diff_str": f"${price_diff:.6f}", "pass": price_diff < TOL_PRICE},
+    ]
+
     # 4b. Growth-provenance check: recompute the documented growth rule from stored raw
     #     inputs and compare with the recorded Bear/Base/Bull scenario growth. This makes
     #     "how was growth calculated" checkable end-to-end instead of arithmetic-only.
@@ -179,28 +227,41 @@ def verify_snapshot(snapshot_path: str) -> None:
     print(f"Growth source: {snap.get('growth_source')} | Spread source: {snap.get('spread_source')}")
     for ln in growth_lines:
         print(ln)
+    result["growth_provenance"] = {
+        "source": snap.get("growth_source"),
+        "spread_source": snap.get("spread_source"),
+        "lines": growth_lines,
+        "pass": growth_ok,
+    }
 
     # 5. Report data-quality findings
+    result["warnings"] = warnings
     if warnings:
         print(f"\n[DATA-QUALITY WARNINGS: {len(warnings)}]")
         for w in warnings:
             print(f"  - {w}")
 
     if errors:
-        print(f"\n[FAIL] Data-quality validation errors: {len(errors)}")
+        result["errors"] = errors
+        result["summary"] = f"[FAIL] Data-quality validation errors: {len(errors)}"
+        print(f"\n{result['summary']}")
         for e in errors:
             print(f"  - {e}")
-        sys.exit(1)
+        return emit(1)
 
     if not growth_ok:
-        print("[FAIL] Growth provenance mismatch: recorded scenario growth does not match the documented rule recomputed from stored raw inputs.")
-        sys.exit(1)
+        result["summary"] = ("[FAIL] Growth provenance mismatch: recorded scenario growth does not match "
+                             "the documented rule recomputed from stored raw inputs.")
+        print(result["summary"])
+        return emit(1)
 
     if ufcf_diff < TOL_UFCF_M and wacc_diff < TOL_WACC and ev_diff < TOL_EV_M and price_diff < TOL_PRICE:
-        print("[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price.")
-    else:
-        print("[FAIL] Discrepancy detected between raw statement inputs and reported DCF output!")
-        sys.exit(1)
+        result["summary"] = "[PASS] 0.00% discrepancy confirmed across UFCF_0, bottom-up WACC, Enterprise Value, and Intrinsic Share Price."
+        print(result["summary"])
+        return emit(0)
+    result["summary"] = "[FAIL] Discrepancy detected between raw statement inputs and reported DCF output!"
+    print(result["summary"])
+    return emit(1)
 
 
 def _expected_spread(snap):
@@ -301,5 +362,7 @@ def check_growth_provenance(snap):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verify Unlevered DCF output against raw snapshot (arithmetic + data-quality checks).")
     parser.add_argument("--snapshot", required=True, help="Path to saved JSON snapshot")
+    parser.add_argument("--json-out", default="",
+                        help="Optional path to write a machine-readable verification result summary (JSON)")
     args = parser.parse_args()
-    verify_snapshot(args.snapshot)
+    sys.exit(verify_snapshot(args.snapshot, args.json_out))

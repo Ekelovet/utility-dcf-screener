@@ -102,7 +102,7 @@ Run all commands from the root of this repository (this repository root *is* the
    python3 scripts/dcf_verification_script.py \
      --snapshot data/duk_snapshot.json
    ```
-   **Note:** `dcf_workflow_script.py` now runs this verification automatically after every run — it launches the verifier as a separate subprocess on the just-written snapshot and exits non-zero if verification fails. The standalone command above is for a manual re-check of any saved snapshot (e.g., after an offline replay).
+   **Note:** `dcf_workflow_script.py` **always** runs this verification automatically after every run — it launches the verifier as a separate subprocess on the just-written snapshot and exits non-zero if verification fails. Every report's **Section 6 (Verification Status)** embeds the actual result of that run: the outcome (`[PASS]` / `[FAIL]`), an arithmetic comparison table of **Workflow (Reported) vs Verifier (Recomputed) vs Diff** for UFCF_0, Base WACC, Enterprise Value, and Intrinsic Share Price, the Growth Provenance Check, and any non-fatal data-quality warnings. `scripts/dcf_html_report.py` runs the same verification when rendering a saved snapshot standalone. The standalone command above is for a manual re-check of any saved snapshot (e.g., after an offline replay).
 3. **Fresh-Case Skill Run (Case 2 — NextEra Energy `NEE`):**
    Import `skills/utility-dcf-screener/SKILL.md` into WorkSwarm's Skills interface, open a fresh conversation, and run:
    ```bash
