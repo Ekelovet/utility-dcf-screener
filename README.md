@@ -291,7 +291,7 @@ The `.txt` transcripts behind each card are stored alongside for easy re-verific
 (`outputs/duk_run/duk_dcf_report.html`, `outputs/nee_reference_run/nee_dcf_report.html`,
 `outputs/ugi_run/ugi_dcf_report.html`, and `outputs/so_fresh_run/so_dcf_report.html`), rendered from the same snapshots via `--html-out` / `scripts/dcf_html_report.py`.
 They carry the identical figures as the Markdown reports (verified by the same `dcf_verification_script.py`
-passes) and are meant as the presentable format for the submission package.
+passes) and provide a clean, self-contained format for browser viewing and printing.
 
 ---
 
@@ -321,7 +321,7 @@ passes) and are meant as the presentable format for the submission package.
 | :--- | :--- |
 | **Contribution Type / Title** | Reusable Regular Skill: `utility-dcf-screener` (Automated Utilities Unlevered DCF & Bank Benchmark Workflow) |
 | **What Another Person Can Reuse** | `skills/utility-dcf-screener/SKILL.md`, `scripts/dcf_workflow_script.py` (automated statement extraction + UFCF & bottom-up WACC engine + MD/HTML reports), `scripts/dcf_html_report.py` (standalone HTML renderer), and `scripts/dcf_verification_script.py` (independent checker). |
-| **Public GitHub URL + Exact Commit** | <https://github.com/Ekelovet/utility-dcf-screener> (branch `main`; code & verified outputs commit `c51c686`; final Commit URL recorded in LMS submission and Report PDF) |
+| **Public GitHub URL** | <https://github.com/Ekelovet/utility-dcf-screener> (branch `main`, release `v1.1.0`) |
 | **Package Version** | `v1.1.0` |
 | **README Link to OpenJiuwen** | <https://github.com/openJiuwen-ai/jiuwenswarm> |
 | **Fresh-Run Case, Invocation & Verification** | **Primary fresh WorkSwarm self-reproduction:** The Southern Company (`SO`, 2026-12-11, FY2025) — loaded `skills/utility-dcf-screener/SKILL.md` in a brand-new WorkSwarm conversation, proposed plan & awaited user approval, then executed `scripts/dcf_workflow_script.py --ticker SO --normalize-window 3 --snapshot-out data/so_snapshot.json --report-out outputs/so_fresh_run/so_dcf_report.md --html-out outputs/so_fresh_run/so_dcf_report.html`. Auto-verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed`, 5-yr Revenue Growth Provenance `[PASS]` (`n=5`, SEC EDGAR CIK `0000092122`), and `Bear=N/M, Base=N/M, Bull=OK` (Bull `$56.58`). Additional verified cases: `NEE` (`data/nee_fy2025_run.json`, Base `$71.36`) and `UGI` (`data/ugi_snapshot.json`, Base `$31.81`) under `outputs/nee_reference_run/` and `outputs/ugi_run/`. |
