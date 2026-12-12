@@ -1,4 +1,4 @@
-# Automated DCF Utility Screener
+# Automated DCF Modelling Skill for Utility Companies in the US
 
 Finance with AI Agents - Final Project (IEDA 4000H)  
 Open-source community contribution linked with [JiuwenSwarm](https://github.com/openJiuwen-ai/jiuwenswarm).
