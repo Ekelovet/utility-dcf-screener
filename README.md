@@ -55,7 +55,7 @@ All paths and commands in this README are relative to the repository root:
 ## 1. Project, User, and Supported Scope
 
 * **Project / Capability Name:** `utility-dcf-screener`
-* **Finance User & Task:** Private equity and fundamental equity analysts screening companies in the Utilities sector (e.g., Duke Energy `DUK`, NextEra Energy `NEE`, UGI Corporation `UGI`) to determine whether a stock is undervalued or overvalued relative to its intrinsic cash flows and Wall Street sell-side bank consensus targets.
+* **Finance User & Task:** Private equity and fundamental equity analysts screening companies in the Utilities sector (e.g., Duke Energy `DUK`, NextEra Energy `NEE`, UGI Corporation `UGI`, The Southern Company `SO`) to determine whether a stock is undervalued or overvalued relative to its intrinsic cash flows and Wall Street sell-side bank consensus targets.
 * **Supported Scope:**
   1. Automated extraction of financial statement lines (Cash Flow Statement, Balance Sheet, Income Statement) and 10-Year U.S. Treasury yields (`^TNX`) via `yfinance`, supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** when `yfinance` returns fewer than 6 annual periods, saved to a dated JSON audit snapshot.
   2. True **Unlevered Free Cash Flow ($\text{UFCF}_0$)** derivation by adding back after-tax interest expense to Levered Free Cash Flow:
@@ -70,7 +70,7 @@ All paths and commands in this README are relative to the repository root:
 ## 2. Required Software & Model Access
 
 * **Python Version:** Python 3.10+ (offline replay, standalone HTML rendering, SEC EDGAR backfill, and independent verification use the standard library only; `yfinance>=0.2.40` is used for live Yahoo Finance extraction).
-* **Local Virtual Environment (recommended):** Create a local `.venv/` (gitignored; not shipped in the repository or source ZIP) so live Yahoo Finance data can be pulled:
+* **Local Virtual Environment (recommended):** Create a local `.venv/` (gitignored; not tracked in the repository) so live Yahoo Finance data can be pulled:
   ```bash
   python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
   source .venv/bin/activate        # then use `python3`
@@ -80,15 +80,15 @@ All paths and commands in this README are relative to the repository root:
   .venv/bin/python3 scripts/yf_fetch.py DUK            # latest fiscal year
   .venv/bin/python3 scripts/yf_fetch.py NEE --years 3  # 3-yr averaged OCF/CapEx
   ```
-* **WorkSwarm Version:** Classroom version v0.2.5.beta+ (Single-Agent mode).
-* **Model Service:** Course OpenAI-compatible gateway (`deepseek-v4-flash-0731`).
+* **WorkSwarm Version:** WorkSwarm v0.2.5.beta+ (Single-Agent mode).
+* **Model Service:** OpenAI-compatible gateway (`deepseek-v4-flash-0731`).
 
 ---
 
 ## 3. Input Files, Units, Sources, and Data-Access Instructions
 
 * **Primary Data Sources:** Extracted programmatically via `yfinance` from official financial statements (Cash Flow Statement, Balance Sheet, Income Statement), summary market statistics, Yahoo Finance sell-side analyst consensus target prices (`ticker.info`: `targetLowPrice`, `targetMeanPrice`, `targetHighPrice` — anonymous aggregated Low / Mean / High consensus across covering Wall Street brokerages; individual bank names are not exposed by `yfinance`), and the U.S. 10-Year Treasury Yield index (`^TNX`), supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** to obtain a full 5-year historical revenue growth series.
-* **Offline Fallback Snapshot:** no company figures are hardcoded in source code; offline mode loads the last saved run snapshot `data/<ticker>_snapshot.json` (e.g., `data/duk_snapshot.json`), or any specific snapshot via `--offline-snapshot <path>` (e.g., the preserved FY2025 NEE reference run `data/nee_fy2025_run.json`), so the workflow remains 100% reproducible offline or under classroom rate limits.
+* **Offline Fallback Snapshot:** no company figures are hardcoded in source code; offline mode loads the last saved run snapshot `data/<ticker>_snapshot.json` (e.g., `data/duk_snapshot.json`), or any specific snapshot via `--offline-snapshot <path>` (e.g., the preserved FY2025 NEE reference run `data/nee_fy2025_run.json`), so the workflow remains 100% reproducible offline or under API rate limits.
 * **Units & Currency:** All dollar figures in snapshots and tables are scaled to **USD millions** (except per-share prices in USD and rates in decimals/percentages). Full floating-point precision is retained internally and rounded to two decimal places for display. See `data/data_dictionary.md` for full field definitions.
 
 ---
@@ -154,7 +154,7 @@ Run all commands from the root of this repository. Activate your virtual environ
 
 **What `N/M` means (Not Meaningful — non-positive implied equity or invalid terminal denominator):** In financial analysis and throughout this project's reports, **`N/M` stands for "Not Meaningful."** It is shown in two mathematically well-defined cases: (1) in Section 2 scenario tables and Section 3 sensitivity cells whenever raw `implied_equity = EV + Cash − Total Debt <= 0` (common when heavy utility CapEx exceeds Operating Cash Flow, depressing `UFCF_0` and DCF Enterprise Value below Net Debt), and (2) in Section 3 sensitivity cells where `WACC <= terminal g` (where the perpetuity formula denominator is zero or negative). When `implied_equity <= 0`, the workflow preserves exact unclamped `EV`, `Cash`, `Total Debt`, and `implied_equity` in the JSON snapshot with `price_status: "N/M"` / `is_nm: true` (never clamping equity to `$0.00`), displays `Enterprise Value` as its actual dollar figure, renders `N/M` (`N/M (EV < Debt)`) for Intrinsic Share Price, Implied Upside/Downside, and Gap vs. Bank, and emits an explicit **Equity Bridge Advisory Flag** citing exact `EV` vs. `Total Debt` figures and noting whether elevated CapEx (`CapEx > OCF`) is depressing `UFCF_0` and terminal value. The §6 verifier numerically verifies raw `implied_equity` and asserts `reported_price == "N/M"` if and only if `recomputed_implied_equity <= 0`.
 
-7. **General Run Prompt (six-part user-manual template — use for every new run):** Copy the template below into a fresh WorkSwarm conversation before each run. Fill the bracketed placeholders; the agent should reply with a short plan first and wait for your approval before executing (the course's six-part prompt: GOAL / INPUTS / METHOD / OUTPUT / BOUNDARIES / CHECKS).
+7. **General Run Prompt (six-part user-manual template — use for every new run):** Copy the template below into a fresh WorkSwarm conversation before each run. Fill the bracketed placeholders; the agent should reply with a short plan first and wait for your approval before executing (structured six-part prompt: GOAL / INPUTS / METHOD / OUTPUT / BOUNDARIES / CHECKS).
 
    ```text
    GOAL (user & task): I am a [role, e.g., equity analyst] screening [TICKER, e.g., DUK]
@@ -260,6 +260,16 @@ Run all commands from the root of this repository. Activate your virtual environ
 | **Base** | 7.23% | 1.09% | 2.00% | $13,558.73 | **$31.81** | $32.55 | Overvalued (-2.27%) | $41.50 (Bank Mean) | -23.34% |
 | **Bull** | 6.63% | 12.12% | 2.50% | $27,337.45 | **$96.03** | $32.55 | Undervalued (+195.03%) | $46.00 (Bank High) | +108.76% |
 
+### Case 4: The Southern Company (`SO`) — Fresh WorkSwarm Self-Reproduction (3-yr normalized, live 2026-12-11, FY2025)
+* **Extracted UFCF Inputs:** $\text{Operating Cash Flow} = \$9,047.67\text{M}$, $\text{CapEx} = \$10,262.33\text{M}$ ($\text{Levered FCF}_0 = -\$1,214.67\text{M}$), $\text{Interest Expense} = \$3,238.00\text{M}$, $\tau = 16.56\%$, After-Tax Interest Add-Back $= \$2,701.68\text{M} \implies \text{UFCF}_0 = \$1,487.01\text{M}$.
+* **Growth:** Historical **revenue-growth** trimmed average, raw/unclamped (`n=5`, `k=3`; `yfinance` + SEC EDGAR 10-K supplement CIK `0000092122`, `us-gaap:Revenues`, backfilling `2021-12-31, 2020-12-31`; sorted YoY `[-14.86%, 5.22%, 10.54%, 13.44%, 23.51%]`): Bear = 0.30%, Base = 7.57%, Bull = 15.83% (advisory flag: Bull above `12%`). Bear EV (`$34,596.54M`) and Base EV (`$61,497.38M`) plus Cash (`$1,639.00M`) do not cover Total Debt (`$74,075.00M`) → reported as **`N/M (EV < Debt)`** with an Equity Bridge Advisory Flag citing elevated CapEx (`CapEx > OCF`).
+
+| Scenario | Derived WACC (%) | 5-Yr UFCF Growth (%) | Terminal $g$ (%) | Enterprise Value ($M) | DCF Intrinsic Price ($) | Current Price ($) | DCF Verdict / Implied Upside | Wall Street Bank Target ($) | Gap vs. Bank (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Bear** | 5.63% | 0.30% | 1.50% | $34,596.54 | **N/M (EV < Debt)** | $93.93 | N/M | $80.00 (Bank Low) | N/M |
+| **Base** | 5.17% | 7.57% | 2.00% | $61,497.38 | **N/M (EV < Debt)** | $93.93 | N/M | $98.45 (Bank Mean) | N/M |
+| **Bull** | 4.49% | 15.83% | 2.50% | $138,305.15 | **$56.58** | $93.93 | Overvalued (-39.77%) | $115.00 (Bank High) | -50.80% |
+
 ---
 
 ## 6. Compact Evaluation Record
@@ -268,15 +278,15 @@ Run all commands from the root of this repository. Activate your virtual environ
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **1. `DUK` Base Case & `N/M` Equity Verification** (`data/duk_snapshot.json`) | Primary workflow (`dcf_workflow_script.py`) vs. independent checker (`dcf_verification_script.py`) | $\text{UFCF}_0 = \$1,768.22\text{M}$, $\text{WACC} = 4.9751\%$, $\text{EV} = \$75,324.03\text{M}$, $\text{Implied Equity} = -\$15,299.97\text{M}$, $\text{Price} = \text{N/M}$ | Exact match ($0.00\%$ diff); `Base Price = N/M (Exact)`; `Scenario N/M Status: Bear=N/M, Base=N/M, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`3.62 / 6.78 / 9.47%`); Bear & Base `EV + Cash <= Debt` cleanly reported as `N/M (EV < Debt)` + Equity Bridge Advisory Flag citing `CapEx > OCF` (zero negative share prices). |
 | **2. `NEE` Verified Reference Run** (`data/nee_fy2025_run.json`) | Live 3-yr normalized run (2026-12-11) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$7,351.47\text{M}$, $\text{WACC} = 6.4105\%$, $\text{EV} = \$242,468.20\text{M}$, $\text{Implied Equity} = \$149,661.20\text{M}$, $\text{Price} = \$71.36$ | Exact match ($0.00\%$ diff); `Scenario N/M Status: Bear=OK, Base=OK, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`-2.12 / 10.11 / 22.56%`); Base `$71.36` aligns closely with market `$82.43` (`-13.43%`) and Bank Mean `$94.57` (`-24.54%`). |
-| **3. Wall Street Bank Target Benchmark** (`DUK`, `NEE`, `UGI`) | Base Unlevered DCF Price vs. Wall Street Consensus Mean Target | Quantify percentage gap against sell-side bank targets | `DUK`: `N/M` (`EV < Debt` due to `CapEx > OCF`); `NEE`: $-24.54\%$ (`$71.36` vs. `$94.57`); `UGI`: $-23.34\%$ (`$31.81` vs. `$41.50`) | **PASS** | Top-line 5-yr revenue growth aligns NEE and UGI valuations closely with Wall Street consensus while flagging DUK's CapEx-depressed `UFCF_0`. |
-| **4. Growth Provenance Check** (`DUK`, `NEE`, `UGI` snapshots) | Verifier recomputes trimmed-average Bear/Base/Bull directly from saved `historical_growth_series` (`yfinance` + SEC EDGAR 10-K) | Path A: Bear = mean(bottom 3), Base = mean(all 5), Bull = mean(top 3) | `DUK`: 3.62 / 6.78 / 9.47%, `NEE`: -2.12 / 10.11 / 22.56%, `UGI`: -10.44 / 1.09 / 12.12% (all `n=5`) recomputed `[PASS]` | **PASS** | Full 5-yr revenue series verified end-to-end across all three tickers with explicit SEC EDGAR CIK/tag/backfill provenance. |
+| **3. Wall Street Bank Target Benchmark** (`DUK`, `NEE`, `UGI`, `SO`) | Base Unlevered DCF Price vs. Wall Street Consensus Mean Target | Quantify percentage gap against sell-side bank targets | `DUK` & `SO`: `N/M` (`EV < Debt` due to `CapEx > OCF`); `NEE`: $-24.54\%$ (`$71.36` vs. `$94.57`); `UGI`: $-23.34\%$ (`$31.81` vs. `$41.50`) | **PASS** | Top-line 5-yr revenue growth aligns NEE and UGI valuations closely with Wall Street consensus while flagging CapEx-depressed `UFCF_0` in DUK and SO. |
+| **4. Growth Provenance Check** (`DUK`, `NEE`, `UGI`, `SO` snapshots) | Verifier recomputes trimmed-average Bear/Base/Bull directly from saved `historical_growth_series` (`yfinance` + SEC EDGAR 10-K) | Path A: Bear = mean(bottom 3), Base = mean(all 5), Bull = mean(top 3) | `DUK`: 3.62/6.78/9.47%, `NEE`: -2.12/10.11/22.56%, `UGI`: -10.44/1.09/12.12%, `SO`: 0.30/7.57/15.83% (all `n=5`) recomputed `[PASS]` | **PASS** | Full 5-yr revenue series verified end-to-end across all four tickers with explicit SEC EDGAR CIK/tag/backfill provenance. |
 | **5. Invalid Constraint Check** ($\text{WACC} \le g_{\text{term}}$) | Corrupt input with `tnx_current = 0.001, beta = 0.0` so $\text{WACC} < 2.00\%$ | Script halts before dividing by $\text{WACC} - g_{\text{term}} \le 0$ | Halted (exit 1) with `[ERROR] Financial Constraint Violation in Base: WACC (0.0174) <= g_term (0.0200).` | **PASS** | Prevents negative or infinite terminal value outputs (see `evidence/ev4_constraint_halt.txt`). |
 | **6. `UGI` Fresh-Case Verification** (`data/ugi_snapshot.json`) | Live FY2026 run (2026-12-11, 3-yr normalized) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$724.54\text{M}$, $\text{WACC} = 7.2338\%$, $\text{EV} = \$13,558.73\text{M}$, $\text{Implied Equity} = \$6,825.73\text{M}$, $\text{Price} = \$31.81$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]`; `Bear=OK, Base=OK, Bull=OK` | **PASS** | Full `n=5` revenue YoY rates (`2021–2026`); Base `$31.81` sits within `-2.27%` of market `$32.55` and `-23.34%` of Bank Mean `$41.50`. |
 | **7. `SO` Fresh WorkSwarm Self-Reproduction** (`data/so_snapshot.json`) | Fresh WorkSwarm conversation loading `SKILL.md` (plan → user approval → live 3-yr normalized run, 2026-12-11) + `dcf_verification_script.py` | $\text{UFCF}_0 = \$1,487.01\text{M}$, $\text{WACC} = 5.1712\%$, $\text{EV} = \$61,497.38\text{M}$, $\text{Implied Equity} = -\$10,938.62\text{M}$, $\text{Price} = \text{N/M}$ | Recomputed `[PASS]` $0.00\%$ diff; Growth Provenance `[PASS]` (`n=5`); `Bear=N/M, Base=N/M, Bull=OK` (Bull `$56.58`) | **PASS** | Demonstrates end-to-end reusable skill invocation in a clean WorkSwarm chat; SEC EDGAR CIK `0000092122` backfilled `2021, 2020` (`0.30 / 7.57 / 15.83%`); Bear & Base cleanly report `N/M (EV < Debt)` with `CapEx > OCF` advisory flag. |
 
 **Growth-band consistency check:** the verifier's growth warning band is aligned with the workflow's advisory (flag-not-clamp) bounds — both use `[-2%, 12%]` (`SUGGESTED_GROWTH_*`). A run with scenario growth inside this band produces no verifier warning, matching the workflow's "flag for review, never rewrite" design. The verifier's **Growth Provenance Check** additionally recomputes the growth rule directly from the snapshot's saved raw inputs (Path A trimmed averages from `historical_growth_series`, or Path B raw base ± spread from the recorded `spread_source` chain) and prints source labels with `[PASS]` / `[FAIL]` / `SKIP`.
 
-**Execution evidence (rendered PNG cards, real tool output):** the `evidence/` folder stores four readable screenshots of actual tool execution and verification, matching the course's 2–4 screenshot requirement (Appendix C / §4):
+**Execution evidence (rendered PNG cards, real tool output):** the `evidence/` folder stores four readable execution and verification cards generated directly from live and offline runs:
 
 | File | What it shows | Result |
 | :--- | :--- | :--- |
@@ -327,4 +337,5 @@ passes) and provide a clean, self-contained format for browser viewing and print
 | **Fresh-Run Case, Invocation & Verification** | **Primary fresh WorkSwarm self-reproduction:** The Southern Company (`SO`, 2026-12-11, FY2025) — loaded `skills/utility-dcf-screener/SKILL.md` in a brand-new WorkSwarm conversation, proposed plan & awaited user approval, then executed `scripts/dcf_workflow_script.py --ticker SO --normalize-window 3 --snapshot-out data/so_snapshot.json --report-out outputs/so_fresh_run/so_dcf_report.md --html-out outputs/so_fresh_run/so_dcf_report.html`. Auto-verified via `dcf_verification_script.py` with `[PASS] 0.00% discrepancy confirmed`, 5-yr Revenue Growth Provenance `[PASS]` (`n=5`, SEC EDGAR CIK `0000092122`), and `Bear=N/M, Base=N/M, Bull=OK` (Bull `$56.58`). Additional verified cases: `NEE` (`data/nee_fy2025_run.json`, Base `$71.36`) and `UGI` (`data/ugi_snapshot.json`, Base `$31.81`) under `outputs/nee_reference_run/` and `outputs/ugi_run/`. |
 | **Peer Reuse or Self-Reproduction** | **Self-reproduction** (executed in a fresh WorkSwarm conversation using the packaged `utility-dcf-screener` skill with a new ticker `SO` and new output folder `outputs/so_fresh_run/`; verified outputs committed alongside `duk_run/`, `nee_reference_run/`, and `ugi_run/`). |
 | **GitHub Publication Date** | `2026-12-12` (Public Repository) |
-| **Optional Hub / PR Status** | Public GitHub package route completed; Swarm Skills Hub submission and upstream openJiuwen PR not attempted (optional per course instructions). |
+| **Optional Hub / PR Status** | Public GitHub package route completed; Swarm Skills Hub submission and upstream openJiuwen PR not attempted (optional). |
+

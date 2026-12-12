@@ -1,7 +1,7 @@
 # Data Dictionary: Automated Utilities Unlevered DCF (UFCF) Workflow
 
 ## 1. Sources & Retrieval Protocol
-* **Providers:** Yahoo Finance API via `yfinance` (latest financial statements, market data, aggregated Wall Street sell-side analyst consensus targets via `ticker.info` fields `targetLowPrice`, `targetMeanPrice`, `targetHighPrice`, and `^TNX` 10-Year U.S. Treasury yields), supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** when `yfinance` returns fewer than 6 annual periods (with deterministic offline fallback from the saved run snapshot `data/<ticker>_snapshot.json`, e.g., `data/duk_snapshot.json`, for classroom reproducibility).
+* **Providers:** Yahoo Finance API via `yfinance` (latest financial statements, market data, aggregated Wall Street sell-side analyst consensus targets via `ticker.info` fields `targetLowPrice`, `targetMeanPrice`, `targetHighPrice`, and `^TNX` 10-Year U.S. Treasury yields), supplemented by official **SEC EDGAR XBRL `companyfacts` (`10-K` filings)** when `yfinance` returns fewer than 6 annual periods (with deterministic offline fallback from the saved run snapshot `data/<ticker>_snapshot.json`, e.g., `data/duk_snapshot.json`, for offline reproducibility).
 * **Institutional Benchmarks:**
   * **Risk-Free Rate ($R_f$):** U.S. 10-Year Treasury Yield (`^TNX`) — Current yield (Base), 52-Week High (Bear), and 52-Week Low (Bull).
   * **Equity Risk Premium ($\text{ERP}$):** NYU Stern (Prof. Aswath Damodaran) U.S. Implied Equity Risk Premium ($4.50\%$).
