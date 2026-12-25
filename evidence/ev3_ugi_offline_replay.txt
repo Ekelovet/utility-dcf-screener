@@ -1,0 +1,28 @@
+=== INDEPENDENT UNLEVERED DCF (UFCF) VERIFICATION CHECK ===
+Target Ticker:          UGI (2026-09-30)
+Recomputed Levered FCF: $349.33M vs Reported: $349.33M (Diff: $0.0000M)
+Recomputed AfterTaxInt: $375.21M vs Reported: $375.21M (Diff: $0.0000M)
+Recomputed UFCF_0:      $724.54M vs Reported: $724.54M (Diff: $0.0000M)
+Recomputed Base WACC:   7.1425% vs Reported: 7.1425% (Diff: 0.000000)
+Recomputed Base EV:     $13,798.52M vs Reported: $13,798.52M (Diff: $0.0000M)
+Recomputed Base Equity: $7,065.52M vs Reported: $7,065.52M (Diff: $0.0000M)
+Recomputed Base Price:  $32.9303 vs Reported: $32.9303 (Diff: $0.000000)
+Scenario Intermediates: [PASS] (W_e/W_d/Kd, Bear/Base/Bull WACC, PV/TV, Upside, Bank Gap, Verdict)
+Scenario N/M Check:     Reported [Bear=OK, Base=OK, Bull=OK] vs Recomputed [Bear=OK, Base=OK, Bull=OK] -> [PASS]
+Sensitivity Grid Check: 25 cells -> [PASS]
+
+=== GROWTH PROVENANCE CHECK ===
+Growth source: trailing_revenue_growth_trimmed_avg | Spread source: trailing_revenue_growth_trimmed_avg | Status: PASS
+  - Path A historical revenue trimmed average (n=5: mean(g_1..3) / mean(g_1..5) / mean(g_3..5)): expected Bear/Base/Bull = -10.44% / 1.09% / 12.12% vs recorded -10.44% / 1.09% / 12.12% -> [PASS]
+  - Historical series sources: sec_edgar_10k_xbrl (SEC EDGAR CIK 0000884614, us-gaap:Revenues, mode=single_source_sec_edgar)
+
+[DATA-QUALITY WARNINGS: 2]
+  - growth_5yr_bear = -0.1044 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+  - growth_5yr_bull = 0.1212 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+
+[PASS] 0.00% discrepancy confirmed across Levered FCF_0, After-Tax Interest, UFCF_0, Capital Weights, Bear/Base/Bull WACC & DCF intermediates, Enterprise Value, Implied Equity, Intrinsic Share Price (incl. N/M iff Implied Equity <= 0), 5x5 Sensitivity Grid, and Growth Provenance.
+
+[VERIFY] Running independent verification on saved snapshot...
+[SUCCESS] Ticker: UGI | Saved Snapshot: /tmp/ugi_replay_ev3.json | Saved Report: /tmp/ugi_replay_ev3.md
+[SUMMARY] UFCF_0: $724.54M | Base WACC: 7.14% | Base EV: $13,798.52M | Base Intrinsic Price: $32.93 | Bank Mean Target: $41.50
+[FLAG] Growth advisory (values NOT clamped): Bear growth -10.44% is below the suggested -2% floor — deep-decline tail scenario | Bull growth 12.12% is above the suggested 12% ceiling — aggressive tail scenario

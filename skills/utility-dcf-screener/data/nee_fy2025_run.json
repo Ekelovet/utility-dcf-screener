@@ -1,0 +1,186 @@
+{
+  "ticker": "NEE",
+  "company_name": "NextEra Energy, Inc.",
+  "source_mode": "live_yfinance_statements_and_TNX",
+  "retrieval_timestamp": "2026-12-16 04:23:31 UTC",
+  "fiscal_period": "2025-12-31",
+  "financial_currency": "USD",
+  "market_currency": "USD",
+  "currency": "USD (in millions, except per-share data)",
+  "normalization_years": 3,
+  "statement_basis": "3/3 years averaged",
+  "capex_source": "explicit_reconciled_override",
+  "capex_scope": "Consolidated FY2023-2025 10-K 3-yr avg (CIK 0000753308, filed 2026-02-13): FPL CapEx ($8,671.00M) + Nuclear Fuel ($379.00M) + Other CapEx ($62.00M) + NEER Independent Power & Other Investments ($15,704.00M) = $24,816.00M gross (net of $1,885.67M/yr NEER asset-sale recycling proceeds = $22,930.33M, also negative UFCF_0)",
+  "capex_yfinance_reported": 9112.0,
+  "investing_cash_flow_avg": -23198.67,
+  "net_investment_purchase_and_sale_avg": -14392.0,
+  "reinvestment_scope_warning": null,
+  "growth_source": "trailing_revenue_growth_trimmed_avg",
+  "spread_source": "trailing_revenue_growth_trimmed_avg",
+  "historical_growth_sigma": 0.191,
+  "historical_growth_series": {
+    "series": "revenue",
+    "statement_line": "us-gaap:RegulatedAndUnregulatedOperatingRevenue",
+    "method": "trimmed_average",
+    "expected_n": 5,
+    "data_sources": [
+      "sec_edgar_10k_xbrl"
+    ],
+    "sec_edgar_cik": "0000753308",
+    "sec_edgar_tag": "us-gaap:RegulatedAndUnregulatedOperatingRevenue",
+    "series_consistency": {
+      "mode": "single_source_sec_edgar",
+      "consistent": true,
+      "note": "All 6 fiscal years sourced consistently from SEC EDGAR 10-K (us-gaap:RegulatedAndUnregulatedOperatingRevenue)"
+    },
+    "annual_values_m": [
+      {
+        "period": "2025-12-31",
+        "value_m": 27412.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2024-12-31",
+        "value_m": 24753.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2023-12-31",
+        "value_m": 28114.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2022-12-31",
+        "value_m": 20956.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2021-12-31",
+        "value_m": 17069.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2020-12-31",
+        "value_m": 17997.0,
+        "source": "sec_edgar_10k"
+      }
+    ],
+    "skipped_periods": [],
+    "rates_chronological": [
+      0.10742132266795945,
+      -0.11954897915629226,
+      0.34157281924031313,
+      0.2277227722772277,
+      -0.05156414958048561
+    ],
+    "rate_periods": [
+      "2024-12-31->2025-12-31",
+      "2023-12-31->2024-12-31",
+      "2022-12-31->2023-12-31",
+      "2021-12-31->2022-12-31",
+      "2020-12-31->2021-12-31"
+    ],
+    "rates_sorted": [
+      -0.11954897915629226,
+      -0.05156414958048561,
+      0.10742132266795945,
+      0.2277227722772277,
+      0.34157281924031313
+    ],
+    "n": 5,
+    "k": 3,
+    "bear": -0.02123060202293947,
+    "base": 0.10112075708974448,
+    "bull": 0.2255723047285001
+  },
+  "growth_flags": [
+    "Bear growth -2.12% is below the suggested -2% floor \u2014 deep-decline tail scenario",
+    "Bull growth 22.56% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
+  ],
+  "earnings_g_raw": 0.932,
+  "market_growth_base_raw": null,
+  "eia_band_low": 0.009,
+  "eia_band_high": 0.016,
+  "growth_spread_applied": null,
+  "operating_cash_flow": 12348.666666666666,
+  "capex": 24816.0,
+  "levered_fcf_0": -12467.333333333334,
+  "interest_expense": 4572.0,
+  "effective_tax_rate": 0.1,
+  "after_tax_interest_addback": 4114.8,
+  "ufcf_0": -8352.533333333333,
+  "cash": 2812.0,
+  "total_debt": 95619.0,
+  "market_cap": 166106.64,
+  "shares_outstanding": 2097.31,
+  "beta": 0.588,
+  "current_price": 79.2,
+  "bank_target_low": 57.0,
+  "bank_target_mean": 94.47,
+  "bank_target_high": 115.0,
+  "analyst_targets_status": "available",
+  "analyst_opinion_count": 19,
+  "tnx_current": 0.0484,
+  "tnx_52w_high": 0.0536,
+  "tnx_52w_low": 0.0396,
+  "erp_damodaran": 0.045,
+  "input_provenance": {
+    "interest_expense": {
+      "source": "yfinance_income_statement",
+      "assumed": false,
+      "note": "Reported Interest Expense from income statement"
+    },
+    "kd_pretax": {
+      "source": "derived_interest_over_debt",
+      "assumed": false,
+      "note": "Derived as Interest Expense / Total Debt"
+    },
+    "effective_tax_rate": {
+      "source": "yfinance_income_statement_clamped",
+      "assumed": false,
+      "clamped": true,
+      "raw_rate": -0.177,
+      "note": "Raw effective tax rate (-17.70%) clamped to [10.00%, 30.00%] band"
+    },
+    "tnx": {
+      "source": "yfinance_tnx_history",
+      "assumed": false,
+      "note": "Live 10-Year US Treasury yields from yfinance_tnx_history"
+    },
+    "beta": {
+      "source": "yfinance_info",
+      "assumed": false,
+      "note": "5-year monthly beta from Yahoo Finance"
+    },
+    "erp_damodaran": {
+      "source": "assumed_nyu_stern_benchmark",
+      "assumed": true,
+      "note": "Fixed 4.50% NYU Stern (Damodaran) US Implied ERP benchmark assumption"
+    },
+    "terminal_growth": {
+      "source": "assumed_macro_benchmarks",
+      "assumed": true,
+      "note": "Assumed Bear 1.50% (EIA load) / Base 2.00% (Fed target) / Bull 2.50% (long-run GDP)"
+    },
+    "debt_spread_adjustments": {
+      "source": "assumed_scenario_spreads",
+      "assumed": true,
+      "note": "Assumed Bear +50 bps / Base +0 bps / Bull -25 bps on after-tax cost of debt"
+    }
+  },
+  "growth_5yr_bear": -0.0212,
+  "growth_5yr_base": 0.1011,
+  "growth_5yr_bull": 0.2256,
+  "capex_components_3yr_avg_m": {
+    "source_filing": "NextEra Energy FY2025 Form 10-K (SEC Accession 0000753308-26-000015, filed 2026-02-13)",
+    "fpl_capex_m": 8671.0,
+    "nuclear_fuel_purchases_m": 379.0,
+    "other_capex_m": 62.0,
+    "neer_independent_power_and_other_investments_m": 15704.0,
+    "consolidated_gross_capex_m": 24816.0,
+    "neer_asset_sale_proceeds_memo_m": 1885.67,
+    "consolidated_net_capex_memo_m": 22930.33
+  },
+  "model_status": "HALTED_NEGATIVE_UFCF",
+  "expected_halt_reason": "Consolidated UFCF_0 = -8352.53M <= 0 once NEER independent power & other investments ($15,704.00M/yr 3-yr avg) are included to match consolidated Operating Cash Flow ($12,348.67M/yr). Single-stage positive-UFCF DCF intentionally halts with exit code 1."
+}

@@ -6,8 +6,5 @@ __pycache__/
 # macOS
 .DS_Store
 
-# Local scratch & generated review artifacts
+# Local scratch & raw fetch dumps
 *_raw_fetch_*.json
-full_project_review.html
-full_project_review.pdf
-report.pdf

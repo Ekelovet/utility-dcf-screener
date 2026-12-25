@@ -1,2 +1,7 @@
+=== GUARDRAIL 1: NEE Reconciled Consolidated CapEx (FPL + NEER = $24,816M) -> UFCF_0 <= 0 ===
 EXIT CODE: 1
-[ERROR] Financial Constraint Violation in Base: WACC (0.0174) <= g_term (0.0200).
+[ERROR] Validation Error: ufcf_0 (-$8,352.53M) must be > 0 [OCF $12,348.67M - CapEx $24,816.00M (Consolidated FY2023-2025 10-K 3-yr avg (CIK 0000753308, filed 2026-02-13): FPL CapEx ($8,671.00M) + Nuclear Fuel ($379.00M) + Other CapEx ($62.00M) + NEER Independent Power & Other Investments ($15,704.00M) = $24,816.00M gross (net of $1,885.67M/yr NEER asset-sale recycling proceeds = $22,930.33M, also negative UFCF_0)) + After-Tax Interest $4,114.80M]. Single-stage positive-UFCF Unlevered DCF is not applicable when baseline UFCF_0 <= 0.
+
+=== GUARDRAIL 2: Corrupted Low-Rate Input -> WACC <= g_term ===
+EXIT CODE: 1
+[ERROR] Financial Constraint Violation in Bear: WACC (0.0048) <= g_term (0.0150).

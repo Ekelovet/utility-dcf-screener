@@ -1,0 +1,321 @@
+{
+  "ticker": "SO",
+  "company_name": "The Southern Company",
+  "source_mode": "live_yfinance_statements_and_TNX",
+  "retrieval_timestamp": "2026-12-16 04:22:19 UTC",
+  "fiscal_period": "2025-12-31",
+  "financial_currency": "USD",
+  "market_currency": "USD",
+  "currency": "USD (in millions, except per-share data)",
+  "normalization_years": 3,
+  "statement_basis": "3/3 years averaged",
+  "capex_source": "yfinance_capital_expenditure",
+  "capex_scope": "Yahoo Finance Capital Expenditure line",
+  "capex_yfinance_reported": 10262.33,
+  "investing_cash_flow_avg": -11009.0,
+  "net_investment_purchase_and_sale_avg": -18.0,
+  "reinvestment_scope_warning": null,
+  "growth_source": "trailing_revenue_growth_trimmed_avg",
+  "spread_source": "trailing_revenue_growth_trimmed_avg",
+  "historical_growth_sigma": 0.1467,
+  "historical_growth_series": {
+    "series": "revenue",
+    "statement_line": "us-gaap:Revenues",
+    "method": "trimmed_average",
+    "expected_n": 5,
+    "data_sources": [
+      "sec_edgar_10k_xbrl"
+    ],
+    "sec_edgar_cik": "0000092122",
+    "sec_edgar_tag": "us-gaap:Revenues",
+    "series_consistency": {
+      "mode": "single_source_sec_edgar",
+      "consistent": true,
+      "note": "All 6 fiscal years sourced consistently from SEC EDGAR 10-K (us-gaap:Revenues)"
+    },
+    "annual_values_m": [
+      {
+        "period": "2025-12-31",
+        "value_m": 29553.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2024-12-31",
+        "value_m": 26724.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2023-12-31",
+        "value_m": 25253.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2022-12-31",
+        "value_m": 29279.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2021-12-31",
+        "value_m": 23113.0,
+        "source": "sec_edgar_10k"
+      },
+      {
+        "period": "2020-12-31",
+        "value_m": 20375.0,
+        "source": "sec_edgar_10k"
+      }
+    ],
+    "skipped_periods": [],
+    "rates_chronological": [
+      0.1058599012123933,
+      0.05825050489050798,
+      -0.1375046961986407,
+      0.2667762730930645,
+      0.13438036809815945
+    ],
+    "rate_periods": [
+      "2024-12-31->2025-12-31",
+      "2023-12-31->2024-12-31",
+      "2022-12-31->2023-12-31",
+      "2021-12-31->2022-12-31",
+      "2020-12-31->2021-12-31"
+    ],
+    "rates_sorted": [
+      -0.1375046961986407,
+      0.05825050489050798,
+      0.1058599012123933,
+      0.13438036809815945,
+      0.2667762730930645
+    ],
+    "n": 5,
+    "k": 3,
+    "bear": 0.008868569968086862,
+    "base": 0.08555247021909691,
+    "bull": 0.1690055141345391
+  },
+  "growth_flags": [
+    "Bull growth 16.90% is above the suggested 12% ceiling \u2014 aggressive tail scenario"
+  ],
+  "earnings_g_raw": 0.143,
+  "market_growth_base_raw": null,
+  "eia_band_low": 0.009,
+  "eia_band_high": 0.016,
+  "growth_spread_applied": null,
+  "operating_cash_flow": 9047.666666666666,
+  "capex": 10262.333333333334,
+  "levered_fcf_0": -1214.6666666666679,
+  "interest_expense": 3238.0,
+  "effective_tax_rate": 0.16563312662532506,
+  "after_tax_interest_addback": 2701.6799359871975,
+  "ufcf_0": 1487.0132693205296,
+  "cash": 1639.0,
+  "total_debt": 74075.0,
+  "market_cap": 106529.88,
+  "shares_outstanding": 1164.26,
+  "beta": 0.283,
+  "current_price": 91.5,
+  "bank_target_low": 80.0,
+  "bank_target_mean": 98.3,
+  "bank_target_high": 115.0,
+  "analyst_targets_status": "available",
+  "analyst_opinion_count": 20,
+  "tnx_current": 0.0484,
+  "tnx_52w_high": 0.0536,
+  "tnx_52w_low": 0.0396,
+  "erp_damodaran": 0.045,
+  "input_provenance": {
+    "interest_expense": {
+      "source": "yfinance_income_statement",
+      "assumed": false,
+      "note": "Reported Interest Expense from income statement"
+    },
+    "kd_pretax": {
+      "source": "derived_interest_over_debt",
+      "assumed": false,
+      "note": "Derived as Interest Expense / Total Debt"
+    },
+    "effective_tax_rate": {
+      "source": "yfinance_income_statement",
+      "assumed": false,
+      "clamped": false,
+      "raw_rate": 0.1656,
+      "note": "Reported Tax Provision / Pretax Income"
+    },
+    "tnx": {
+      "source": "yfinance_tnx_history",
+      "assumed": false,
+      "note": "Live 10-Year US Treasury yields from yfinance_tnx_history"
+    },
+    "beta": {
+      "source": "yfinance_info",
+      "assumed": false,
+      "note": "5-year monthly beta from Yahoo Finance"
+    },
+    "erp_damodaran": {
+      "source": "assumed_nyu_stern_benchmark",
+      "assumed": true,
+      "note": "Fixed 4.50% NYU Stern (Damodaran) US Implied ERP benchmark assumption"
+    },
+    "terminal_growth": {
+      "source": "assumed_macro_benchmarks",
+      "assumed": true,
+      "note": "Assumed Bear 1.50% (EIA load) / Base 2.00% (Fed target) / Bull 2.50% (long-run GDP)"
+    },
+    "debt_spread_adjustments": {
+      "source": "assumed_scenario_spreads",
+      "assumed": true,
+      "note": "Assumed Bear +50 bps / Base +0 bps / Bull -25 bps on after-tax cost of debt"
+    }
+  },
+  "growth_5yr_bear": 0.0089,
+  "growth_5yr_base": 0.0856,
+  "growth_5yr_bull": 0.169,
+  "calculated_outputs": {
+    "weights": {
+      "w_e": 0.589850506808011,
+      "w_d": 0.41014949319198907,
+      "kd_pretax": 0.04371245359433007
+    },
+    "scenarios": {
+      "Bear": {
+        "rf": 0.0536,
+        "ke": 0.066335,
+        "kd_after_tax": 0.04147222323303675,
+        "wacc": 0.056137544709684475,
+        "g_5yr": 0.0089,
+        "g_term": 0.015,
+        "ufcf_year1": 1500.2476874174822,
+        "ufcf_year5": 1554.373752730804,
+        "pv_ufcf_sum": 6494.962870093126,
+        "tv_5": 38351.56838250366,
+        "pv_tv": 29186.41280694118,
+        "enterprise_value": 35681.37567703431,
+        "equity_value": -36754.62432296569,
+        "implied_equity": -36754.62432296569,
+        "equity_negative": true,
+        "is_nm": true,
+        "price_status": "N/M",
+        "raw_intrinsic_price": -31.569086220402394,
+        "intrinsic_price": "N/M",
+        "reported_price": "N/M",
+        "bank_target": 80.0,
+        "bank_label": "Bank Low",
+        "upside_vs_market_pct": null,
+        "gap_vs_bank_pct": null,
+        "verdict": "N/M (EV < Debt)"
+      },
+      "Base": {
+        "rf": 0.0484,
+        "ke": 0.061134999999999995,
+        "kd_after_tax": 0.036472223233036755,
+        "wacc": 0.05101957460832286,
+        "g_5yr": 0.0856,
+        "g_term": 0.02,
+        "ufcf_year1": 1614.3016051743668,
+        "ufcf_year5": 2242.1466630565487,
+        "pv_ufcf_sum": 8201.946945740465,
+        "tv_5": 73727.30365245104,
+        "pv_tv": 57487.61989412518,
+        "enterprise_value": 65689.56683986564,
+        "equity_value": -6746.433160134358,
+        "implied_equity": -6746.433160134358,
+        "equity_negative": true,
+        "is_nm": true,
+        "price_status": "N/M",
+        "raw_intrinsic_price": -5.794610447953514,
+        "intrinsic_price": "N/M",
+        "reported_price": "N/M",
+        "bank_target": 98.3,
+        "bank_label": "Bank Mean",
+        "upside_vs_market_pct": null,
+        "gap_vs_bank_pct": null,
+        "verdict": "N/M (EV < Debt)"
+      },
+      "Bull": {
+        "rf": 0.0396,
+        "ke": 0.052335,
+        "kd_after_tax": 0.03397222323303675,
+        "wacc": 0.0448035164154324,
+        "g_5yr": 0.169,
+        "g_term": 0.025,
+        "ufcf_year1": 1738.3185118356992,
+        "ufcf_year5": 3246.2906415000366,
+        "pv_ufcf_sum": 10546.019067097233,
+        "tv_5": 168023.08427126295,
+        "pv_tv": 134957.12703664467,
+        "enterprise_value": 145503.1461037419,
+        "equity_value": 73067.14610374189,
+        "implied_equity": 73067.14610374189,
+        "equity_negative": false,
+        "is_nm": false,
+        "price_status": "OK",
+        "raw_intrinsic_price": 62.75844407927945,
+        "intrinsic_price": 62.75844407927945,
+        "reported_price": 62.75844407927945,
+        "bank_target": 115.0,
+        "bank_label": "Bank High",
+        "upside_vs_market_pct": -31.41153652537765,
+        "gap_vs_bank_pct": -45.42743993106135,
+        "verdict": "Overvalued"
+      }
+    },
+    "sensitivity_table": {
+      "wacc_labels_pp": [
+        -1.0,
+        -0.5,
+        0.0,
+        0.5,
+        1.0
+      ],
+      "g_term_labels": [
+        0.01,
+        0.015,
+        0.02,
+        0.025,
+        0.03
+      ],
+      "base_wacc": 0.051,
+      "base_g_5yr": 0.0856,
+      "base_wacc_idx": 2,
+      "base_g_term_idx": 2,
+      "current_price": 91.5,
+      "matrix": [
+        [
+          "N/M",
+          6.48,
+          21.47,
+          45.82,
+          92.27
+        ],
+        [
+          "N/M",
+          "N/M",
+          5.22,
+          19.92,
+          43.81
+        ],
+        [
+          "N/M",
+          "N/M",
+          "N/M",
+          3.98,
+          18.41
+        ],
+        [
+          "N/M",
+          "N/M",
+          "N/M",
+          "N/M",
+          2.78
+        ],
+        [
+          "N/M",
+          "N/M",
+          "N/M",
+          "N/M",
+          "N/M"
+        ]
+      ]
+    }
+  }
+}

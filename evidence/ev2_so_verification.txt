@@ -1,0 +1,23 @@
+=== INDEPENDENT UNLEVERED DCF (UFCF) VERIFICATION CHECK ===
+Target Ticker:          SO (2025-12-31)
+Recomputed Levered FCF: -$1,214.67M vs Reported: -$1,214.67M (Diff: $0.0000M)
+Recomputed AfterTaxInt: $2,701.68M vs Reported: $2,701.68M (Diff: $0.0000M)
+Recomputed UFCF_0:      $1,487.01M vs Reported: $1,487.01M (Diff: $0.0000M)
+Recomputed Base WACC:   5.1020% vs Reported: 5.1020% (Diff: 0.000000)
+Recomputed Base EV:     $65,689.57M vs Reported: $65,689.57M (Diff: $0.0000M)
+Recomputed Base Equity: -$6,746.43M vs Reported: -$6,746.43M (Diff: $0.0000M)
+Recomputed Base Price:  N/M (Equity <= 0) vs Reported: N/M (Diff: Exact (N/M))
+Scenario Intermediates: [PASS] (W_e/W_d/Kd, Bear/Base/Bull WACC, PV/TV, Upside, Bank Gap, Verdict)
+Scenario N/M Check:     Reported [Bear=N/M, Base=N/M, Bull=OK] vs Recomputed [Bear=N/M, Base=N/M, Bull=OK] -> [PASS]
+Sensitivity Grid Check: 25 cells -> [PASS]
+
+=== GROWTH PROVENANCE CHECK ===
+Growth source: trailing_revenue_growth_trimmed_avg | Spread source: trailing_revenue_growth_trimmed_avg | Status: PASS
+  - Path A historical revenue trimmed average (n=5: mean(g_1..3) / mean(g_1..5) / mean(g_3..5)): expected Bear/Base/Bull = 0.89% / 8.56% / 16.90% vs recorded 0.89% / 8.56% / 16.90% -> [PASS]
+  - Historical series sources: sec_edgar_10k_xbrl (SEC EDGAR CIK 0000092122, us-gaap:Revenues, mode=single_source_sec_edgar)
+
+[DATA-QUALITY WARNINGS: 2]
+  - OCF/CapEx coverage = 0.88x < 1.0x -> Levered FCF is negative (-$1,214.67M). Common in heavy utility CapEx cycles; consider --normalize-window 3.
+  - growth_5yr_bull = 0.1690 is outside the suggested advisory range [-2%, 12%] (workflow flags, not clamps).
+
+[PASS] 0.00% discrepancy confirmed across Levered FCF_0, After-Tax Interest, UFCF_0, Capital Weights, Bear/Base/Bull WACC & DCF intermediates, Enterprise Value, Implied Equity, Intrinsic Share Price (incl. N/M iff Implied Equity <= 0), 5x5 Sensitivity Grid, and Growth Provenance.
